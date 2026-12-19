@@ -1,6 +1,6 @@
 # Launch-checklista för wired.in
 
-All kod för backend, autentisering (e-post, magic link, Google, Apple), onboarding, bilduppladdning, direktmeddelanden, proffshjälp, SEO och juridik är redo. Följ stegen nedan för att gå live på **wired.in**.
+All kod för backend, autentisering (e-post, magic link, Google, Apple), onboarding, bilduppladdning, direktmeddelanden, proffshjälp, SEO och juridik är redo. Följ stegen nedan för att gå live på **wiredin.se**.
 
 ## 1. Skapa Supabase-projekt
 1. Gå till [supabase.com](https://supabase.com) och skapa ett nytt projekt (välj region **Stockholm / EU-North** eller Frankfurt).
@@ -17,9 +17,9 @@ All kod för backend, autentisering (e-post, magic link, Google, Apple), onboard
 
 ## 3. Aktivera inloggningsmetoder (Auth)
 I Supabase under **Authentication -> URL Configuration**:
-- **Site URL**: `https://wired.in`
+- **Site URL**: `https://wiredin.se`
 - **Redirect URLs**:
-  - `https://wired.in/auth/callback`
+  - `https://wiredin.se/auth/callback`
   - `http://localhost:3000/auth/callback`
 
 Under **Authentication -> Providers**:
@@ -36,8 +36,8 @@ where handle = 'ditt_handle';
 ```
 Därefter ser du alla inkomna ärenden i `/admin/forfragningar`.
 
-## 5. Deploya till Vercel & koppla domänen `wired.in`
+## 5. Deploya till Vercel & koppla domänen `wiredin.se`
 1. Pusha koden till GitHub och importera repot på [vercel.com](https://vercel.com).
-2. Lägg in samma miljövariabler (`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `NEXT_PUBLIC_SITE_URL=https://wired.in`) i Vercel -> Project Settings -> Environment Variables.
-3. Gå till **Domains** i Vercel, lägg till `wired.in` (och `www.wired.in`) och peka DNS-rekorden hos din domänregistrar enligt Vercels instruktioner.
+2. Lägg in samma miljövariabler (`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `NEXT_PUBLIC_SITE_URL=https://wiredin.se`) i Vercel -> Project Settings -> Environment Variables.
+3. Gå till **Domains** i Vercel, lägg till `wiredin.se` (och `www.wiredin.se`) och peka DNS-rekorden hos din domänregistrar enligt Vercels instruktioner.
 4. Verifiera live att `/api/health` returnerar `"supabaseConfigured": true`.

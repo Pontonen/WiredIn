@@ -12,6 +12,6 @@ export function isSupabaseConfigured(): boolean {
 
 export function getSiteUrl(): string {
   const raw = process.env.NEXT_PUBLIC_SITE_URL?.trim();
-  if (!raw) return "https://wired.in";
+  if (!raw) return "https://wiredin.se";
   return raw.replace(/\/+$/, "");
 }
