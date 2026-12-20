@@ -4,7 +4,6 @@ import React, { useState } from "react";
 import Link from "next/link";
 import {
   ArrowUpRight,
-  BarChart2,
   Bookmark,
   Heart,
   MessageCircle,
@@ -75,10 +74,14 @@ export function PostCard({ post }: { post: Post }) {
 
   if (!author) return null;
 
-  const isOwnPost = author.id === currentUser.id;
-  const isLiked = post.likedByIds.includes(currentUser.id);
-  const isReposted = post.repostedByIds.includes(currentUser.id);
-  const isBookmarked = post.bookmarkedByIds.includes(currentUser.id);
+  const isOwnPost = Boolean(currentUser && author.id === currentUser.id);
+  const isLiked = Boolean(currentUser && post.likedByIds.includes(currentUser.id));
+  const isReposted = Boolean(
+    currentUser && post.repostedByIds.includes(currentUser.id)
+  );
+  const isBookmarked = Boolean(
+    currentUser && post.bookmarkedByIds.includes(currentUser.id)
+  );
 
   const likeCount = post.likeBaseCount + post.likedByIds.length;
   const repostCount = post.repostBaseCount + post.repostedByIds.length;
@@ -278,13 +281,6 @@ export function PostCard({ post }: { post: Post }) {
                 className={cn("h-4 w-4", isBookmarked && "fill-current")}
               />
             </button>
-
-            <span className="inline-flex items-center gap-1 text-xs text-zinc-600">
-              <BarChart2 className="h-3.5 w-3.5" />
-              <span className="font-mono-tabular">
-                {formatCompactCount(post.views)}
-              </span>
-            </span>
           </div>
 
           {/* Expandable Replies */}
@@ -325,7 +321,7 @@ export function PostCard({ post }: { post: Post }) {
                         </p>
                       </div>
                     </div>
-                    {reply.authorId === currentUser.id && (
+                    {currentUser && reply.authorId === currentUser.id && (
                       <button
                         type="button"
                         onClick={() => deletePostReply(post.id, reply.id)}
@@ -344,7 +340,11 @@ export function PostCard({ post }: { post: Post }) {
                   type="text"
                   value={replyText}
                   onChange={(e) => setReplyText(e.target.value)}
-                  placeholder="Skriv ett svar..."
+                  placeholder={
+                    currentUser
+                      ? "Skriv ett svar..."
+                      : "Logga in för att svara..."
+                  }
                   className="flex-1 rounded-full border border-[#24242B] bg-black px-3 py-1.5 text-xs text-white placeholder:text-zinc-500 focus:border-zinc-500 focus:outline-none"
                 />
                 <button

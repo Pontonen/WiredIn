@@ -34,10 +34,35 @@ function NotifIcon({ kind }: { kind: NotificationItem["kind"] }) {
 export function NotificationsView() {
   const {
     state,
+    currentUser,
+    isLoading,
     unreadNotificationsCount,
     getUserById,
     markAllNotificationsRead,
+    setAuthModalOpen,
   } = usePlatform();
+
+  if (!isLoading && !currentUser) {
+    return (
+      <div className="px-6 py-24 text-center space-y-3">
+        <Bell className="mx-auto h-7 w-7 text-zinc-600" />
+        <h1 className="font-display text-3xl font-black uppercase text-white">
+          Logga in för notiser
+        </h1>
+        <p className="text-sm text-zinc-400">
+          Se när någon gillar dina inlägg, följer dig eller kommenterar dina
+          projekt.
+        </p>
+        <button
+          type="button"
+          onClick={() => setAuthModalOpen(true)}
+          className="mt-2 inline-flex items-center rounded-full bg-white px-5 py-2 text-xs font-semibold text-black hover:bg-zinc-200 cursor-pointer"
+        >
+          Logga in / Skapa konto
+        </button>
+      </div>
+    );
+  }
 
   return (
     <div>
@@ -65,7 +90,11 @@ export function NotificationsView() {
         )}
       </div>
 
-      {state.notifications.length === 0 ? (
+      {isLoading ? (
+        <div className="px-6 py-16 text-center text-sm text-zinc-500">
+          Laddar notiser...
+        </div>
+      ) : state.notifications.length === 0 ? (
         <div className="px-6 py-16 text-center space-y-2">
           <Bell className="mx-auto h-6 w-6 text-zinc-600" />
           <p className="text-sm text-zinc-400">Inga notiser ännu.</p>

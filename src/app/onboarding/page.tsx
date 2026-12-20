@@ -3,10 +3,9 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, ArrowRight, Upload } from "lucide-react";
+import { ArrowLeft, ArrowRight, Upload, User as UserIcon } from "lucide-react";
 import { usePlatform } from "@/context/PlatformContext";
 import { slugify } from "@/lib/format";
-import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import { uploadMediaFile } from "@/lib/supabase/media";
 import type { UserRole } from "@/types/domain";
 import { Avatar } from "@/components/ui/Avatar";
@@ -23,21 +22,21 @@ const ROLES: UserRole[] = [
 
 export default function OnboardingPage() {
   const router = useRouter();
-  const { currentUser, updateCurrentUser, showToast } = usePlatform();
+  const { currentUser, isLoading, updateCurrentUser, setAuthModalOpen, showToast } =
+    usePlatform();
 
-  const [name, setName] = useState(currentUser.name);
-  const [handle, setHandle] = useState(currentUser.handle);
-  const [role, setRole] = useState<UserRole>(currentUser.role);
-  const [city, setCity] = useState(currentUser.city);
-  const [headline, setHeadline] = useState(currentUser.headline);
-  const [bio, setBio] = useState(currentUser.bio);
-  const [avatarUrl, setAvatarUrl] = useState<string | undefined>(
-    currentUser.avatarUrl
-  );
+  const [name, setName] = useState("");
+  const [handle, setHandle] = useState("");
+  const [role, setRole] = useState<UserRole>("Bygger");
+  const [city, setCity] = useState("Stockholm");
+  const [headline, setHeadline] = useState("");
+  const [bio, setBio] = useState("");
+  const [avatarUrl, setAvatarUrl] = useState<string | undefined>(undefined);
   const [uploading, setUploading] = useState(false);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
+    if (!currentUser) return;
     setName(currentUser.name);
     setHandle(currentUser.handle);
     setRole(currentUser.role);
@@ -46,6 +45,36 @@ export default function OnboardingPage() {
     setBio(currentUser.bio);
     setAvatarUrl(currentUser.avatarUrl);
   }, [currentUser]);
+
+  if (!isLoading && !currentUser) {
+    return (
+      <div className="px-6 py-24 text-center space-y-3">
+        <UserIcon className="mx-auto h-7 w-7 text-zinc-600" />
+        <h1 className="font-display text-3xl font-black uppercase text-white">
+          Logga in för onboarding
+        </h1>
+        <p className="text-sm text-zinc-400">
+          Skapa ett konto eller logga in för att sätta upp din profil på
+          wired.in.
+        </p>
+        <button
+          type="button"
+          onClick={() => setAuthModalOpen(true)}
+          className="mt-2 inline-flex items-center rounded-full bg-white px-5 py-2 text-xs font-semibold text-black hover:bg-zinc-200 cursor-pointer"
+        >
+          Logga in / Skapa konto
+        </button>
+      </div>
+    );
+  }
+
+  if (isLoading || !currentUser) {
+    return (
+      <div className="px-6 py-24 text-center text-sm text-zinc-500">
+        Laddar profil...
+      </div>
+    );
+  }
 
   const handleAvatarUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -69,7 +98,7 @@ export default function OnboardingPage() {
     const cleanHandle =
       slugify(handle.trim()).replace(/-/g, "") || currentUser.handle;
 
-    updateCurrentUser({
+    await updateCurrentUser({
       name,
       handle: cleanHandle,
       role,
@@ -79,28 +108,8 @@ export default function OnboardingPage() {
       avatarUrl,
       ambitionTags: currentUser.ambitionTags,
       website: currentUser.website,
+      onboarded: true,
     });
-
-    const supabase = createSupabaseBrowserClient();
-    if (supabase) {
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
-
-      if (user) {
-        await supabase.from("profiles").upsert({
-          id: user.id,
-          name: name.trim() || currentUser.name,
-          handle: cleanHandle,
-          role,
-          city: city.trim() || "Stockholm",
-          headline: headline.trim(),
-          bio: bio.trim(),
-          avatar_url: avatarUrl ?? null,
-          onboarded: true,
-        });
-      }
-    }
 
     setSaving(false);
     router.push("/");
@@ -148,7 +157,9 @@ export default function OnboardingPage() {
                 className="sr-only"
               />
             </label>
-            <p className="text-[11px] text-zinc-500">PNG, JPG eller WebP, max 3 MB.</p>
+            <p className="text-[11px] text-zinc-500">
+              PNG, JPG eller WebP, max 3 MB.
+            </p>
           </div>
         </div>
 

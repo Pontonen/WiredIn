@@ -11,8 +11,10 @@ import { PostComposer } from "./PostComposer";
 type FeedTab = "for-you" | "following" | "milestones";
 
 export function HomeFeedView() {
-  const { state, currentUser } = usePlatform();
+  const { state, currentUser, isLoading, setAuthModalOpen } = usePlatform();
   const [tab, setTab] = useState<FeedTab>("for-you");
+
+  const highlightProject = state.projects.find((p) => p.featured) ?? state.projects[0];
 
   const filteredPosts = useMemo(() => {
     const sorted = [...state.posts].sort(
@@ -21,6 +23,7 @@ export function HomeFeedView() {
     );
 
     if (tab === "following") {
+      if (!currentUser) return [];
       return sorted.filter(
         (p) =>
           p.authorId === currentUser.id ||
@@ -57,7 +60,11 @@ export function HomeFeedView() {
                 onClick={() => setTab(item.id)}
                 className="relative flex items-center justify-center py-3.5 text-sm font-medium transition hover:bg-white/[0.03] cursor-pointer"
               >
-                <span className={cn(active ? "text-white font-semibold" : "text-zinc-500")}>
+                <span
+                  className={cn(
+                    active ? "text-white font-semibold" : "text-zinc-500"
+                  )}
+                >
                   {item.label}
                 </span>
                 {active && (
@@ -69,39 +76,81 @@ export function HomeFeedView() {
         </div>
       </div>
 
-      {/* Mobile Compact Highlight Strip */}
-      <div className="flex items-center justify-between border-b border-[#1F1F24] bg-[#070709] px-4 py-2.5 lg:hidden">
-        <div className="text-xs text-zinc-400">
-          <span className="font-semibold text-white">FormRestore</span> · 384 000 kr/mån{" "}
-          <span className="font-mono-tabular text-emerald-400">+44%</span>
+      {/* Mobile Compact Highlight Strip (only when real projects exist) */}
+      {highlightProject && (
+        <div className="flex items-center justify-between border-b border-[#1F1F24] bg-[#070709] px-4 py-2.5 lg:hidden">
+          <div className="text-xs text-zinc-400 truncate pr-2">
+            <span className="font-semibold text-white">
+              {highlightProject.name}
+            </span>{" "}
+            · {highlightProject.revenueLabel}{" "}
+            {highlightProject.revenueDelta && (
+              <span className="font-mono-tabular text-emerald-400">
+                {highlightProject.revenueDelta}
+              </span>
+            )}
+          </div>
+          <Link
+            href={`/projekt/${highlightProject.slug}`}
+            className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-white"
+          >
+            Öppna <ArrowRight className="h-3 w-3" />
+          </Link>
         </div>
-        <Link
-          href="/projekt/formrestore"
-          className="inline-flex items-center gap-1 text-xs font-medium text-white"
-        >
-          Öppna <ArrowRight className="h-3 w-3" />
-        </Link>
-      </div>
+      )}
 
       {/* Inline Post Composer */}
       <PostComposer />
 
       {/* Feed Items */}
-      {filteredPosts.length === 0 ? (
-        <div className="px-6 py-16 text-center">
+      {isLoading ? (
+        <div className="px-6 py-16 text-center text-sm text-zinc-500">
+          Laddar flödet...
+        </div>
+      ) : tab === "following" && !currentUser ? (
+        <div className="px-6 py-16 text-center space-y-3">
+          <p className="font-display text-xl font-bold uppercase text-white">
+            Logga in för att se följda byggare
+          </p>
+          <p className="text-sm text-zinc-400">
+            Skapa ett konto eller logga in för att följa svenska entreprenörer.
+          </p>
+          <button
+            type="button"
+            onClick={() => setAuthModalOpen(true)}
+            className="mt-2 inline-flex items-center rounded-full bg-white px-5 py-2 text-xs font-semibold text-black hover:bg-zinc-200 cursor-pointer"
+          >
+            Logga in / Skapa konto
+          </button>
+        </div>
+      ) : filteredPosts.length === 0 ? (
+        <div className="px-6 py-16 text-center space-y-2">
           <p className="font-display text-xl font-bold uppercase text-white">
             Inga inlägg här ännu
           </p>
-          <p className="mt-1 text-sm text-zinc-400">
-            Följ fler svenska byggare på Utforska eller publicera ditt första
-            inlägg ovan.
+          <p className="text-sm text-zinc-400">
+            {currentUser
+              ? "Bli först att dela ett framsteg, en idé eller en fråga ovan."
+              : "Logga in för att publicera det första inlägget på wired.in."}
           </p>
-          <Link
-            href="/utforska"
-            className="mt-4 inline-flex items-center rounded-full bg-white px-4 py-2 text-xs font-semibold text-black hover:bg-zinc-200"
-          >
-            Utforska nätverket
-          </Link>
+          <div className="pt-2 flex items-center justify-center gap-2">
+            {currentUser ? (
+              <Link
+                href="/utforska"
+                className="inline-flex items-center rounded-full bg-white px-4 py-2 text-xs font-semibold text-black hover:bg-zinc-200"
+              >
+                Utforska nätverket
+              </Link>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setAuthModalOpen(true)}
+                className="inline-flex items-center rounded-full bg-white px-4 py-2 text-xs font-semibold text-black hover:bg-zinc-200 cursor-pointer"
+              >
+                Logga in / Skapa konto
+              </button>
+            )}
+          </div>
         </div>
       ) : (
         <div>

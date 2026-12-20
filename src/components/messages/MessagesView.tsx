@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { Plus, Send } from "lucide-react";
+import { MessageSquare, Plus, Send } from "lucide-react";
 import { usePlatform } from "@/context/PlatformContext";
 import { cn, formatRelativeTime } from "@/lib/format";
 import { Avatar } from "@/components/ui/Avatar";
@@ -12,18 +12,21 @@ export function MessagesView() {
   const {
     state,
     currentUser,
+    isLoading,
     getUserById,
     sendDirectMessage,
     markConversationRead,
+    setAuthModalOpen,
   } = usePlatform();
 
   const otherUsers = useMemo(
-    () => state.users.filter((u) => u.id !== currentUser.id),
-    [state.users, currentUser.id]
+    () =>
+      currentUser ? state.users.filter((u) => u.id !== currentUser.id) : [],
+    [state.users, currentUser]
   );
 
-  // Build conversations sorted by most recent activity
   const conversations = useMemo(() => {
+    if (!currentUser) return [];
     return otherUsers
       .map((user) => {
         const thread = state.directMessages
@@ -38,7 +41,10 @@ export function MessagesView() {
           );
         const lastMsg = thread[thread.length - 1];
         const unread = thread.filter(
-          (m) => m.senderId === user.id && m.recipientId === currentUser.id && !m.read
+          (m) =>
+            m.senderId === user.id &&
+            m.recipientId === currentUser.id &&
+            !m.read
         ).length;
 
         return {
@@ -50,15 +56,19 @@ export function MessagesView() {
         };
       })
       .sort((a, b) => b.lastTs - a.lastTs);
-  }, [otherUsers, state.directMessages, currentUser.id]);
+  }, [otherUsers, state.directMessages, currentUser]);
 
-  const [selectedUserId, setSelectedUserId] = useState<string>(() => {
-    const withMessages = conversations.find((c) => c.thread.length > 0);
-    return withMessages?.user.id ?? otherUsers[0]?.id ?? "";
-  });
+  const [selectedUserId, setSelectedUserId] = useState<string>("");
   const [draft, setDraft] = useState("");
   const [showNewPicker, setShowNewPicker] = useState(false);
   const bottomRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!selectedUserId && conversations.length > 0) {
+      const withMessages = conversations.find((c) => c.thread.length > 0);
+      setSelectedUserId(withMessages?.user.id ?? conversations[0].user.id);
+    }
+  }, [conversations, selectedUserId]);
 
   const activeUser = useMemo(
     () => getUserById(selectedUserId) ?? otherUsers[0],
@@ -66,7 +76,7 @@ export function MessagesView() {
   );
 
   const activeThread = useMemo(() => {
-    if (!activeUser) return [];
+    if (!activeUser || !currentUser) return [];
     return state.directMessages
       .filter(
         (m) =>
@@ -77,17 +87,39 @@ export function MessagesView() {
         (a, b) =>
           new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
       );
-  }, [state.directMessages, currentUser.id, activeUser]);
+  }, [state.directMessages, currentUser, activeUser]);
 
   useEffect(() => {
-    if (activeUser) {
+    if (activeUser && currentUser) {
       markConversationRead(activeUser.id);
     }
-  }, [activeUser, activeThread.length, markConversationRead]);
+  }, [activeUser, currentUser, activeThread.length, markConversationRead]);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [activeThread.length, activeUser?.id]);
+
+  if (!isLoading && !currentUser) {
+    return (
+      <div className="px-6 py-24 text-center space-y-3">
+        <MessageSquare className="mx-auto h-7 w-7 text-zinc-600" />
+        <h1 className="font-display text-3xl font-black uppercase text-white">
+          Logga in för meddelanden
+        </h1>
+        <p className="text-sm text-zinc-400">
+          Skicka direktmeddelanden till andra grundare och investerare på
+          wired.in.
+        </p>
+        <button
+          type="button"
+          onClick={() => setAuthModalOpen(true)}
+          className="mt-2 inline-flex items-center rounded-full bg-white px-5 py-2 text-xs font-semibold text-black hover:bg-zinc-200 cursor-pointer"
+        >
+          Logga in / Skapa konto
+        </button>
+      </div>
+    );
+  }
 
   const handleSend = (e: React.FormEvent) => {
     e.preventDefault();
@@ -109,14 +141,16 @@ export function MessagesView() {
               Direktchatt mellan byggare på wired.in
             </p>
           </div>
-          <button
-            type="button"
-            onClick={() => setShowNewPicker((v) => !v)}
-            title="Ny konversation"
-            className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-[#2E2E36] text-white transition hover:bg-white/[0.06] cursor-pointer"
-          >
-            <Plus className="h-4 w-4" />
-          </button>
+          {otherUsers.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setShowNewPicker((v) => !v)}
+              title="Ny konversation"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-[#2E2E36] text-white transition hover:bg-white/[0.06] cursor-pointer"
+            >
+              <Plus className="h-4 w-4" />
+            </button>
+          )}
         </div>
 
         {showNewPicker && (
@@ -143,54 +177,60 @@ export function MessagesView() {
         )}
 
         <div className="flex-1 divide-y divide-[#16161B] overflow-y-auto">
-          {conversations.map(({ user, lastMsg, unread }) => {
-            const isActive = activeUser?.id === user.id;
-            return (
-              <button
-                key={user.id}
-                type="button"
-                onClick={() => setSelectedUserId(user.id)}
-                className={cn(
-                  "flex w-full items-start gap-3 px-4 py-3.5 text-left transition cursor-pointer",
-                  isActive ? "bg-white/[0.05]" : "hover:bg-white/[0.02]"
-                )}
-              >
-                <Avatar
-                  name={user.name}
-                  avatarTone={user.avatarTone}
-                  avatarUrl={user.avatarUrl}
-                  size="md"
-                />
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-1 min-w-0">
-                      <span className="truncate text-sm font-semibold text-white">
-                        {user.name}
-                      </span>
-                      {user.verified && <VerifiedBadge />}
+          {conversations.length === 0 ? (
+            <p className="px-4 py-8 text-xs text-zinc-500">
+              Inga andra medlemmar att chatta med ännu.
+            </p>
+          ) : (
+            conversations.map(({ user, lastMsg, unread }) => {
+              const isActive = activeUser?.id === user.id;
+              return (
+                <button
+                  key={user.id}
+                  type="button"
+                  onClick={() => setSelectedUserId(user.id)}
+                  className={cn(
+                    "flex w-full items-start gap-3 px-4 py-3.5 text-left transition cursor-pointer",
+                    isActive ? "bg-white/[0.05]" : "hover:bg-white/[0.02]"
+                  )}
+                >
+                  <Avatar
+                    name={user.name}
+                    avatarTone={user.avatarTone}
+                    avatarUrl={user.avatarUrl}
+                    size="md"
+                  />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-1 min-w-0">
+                        <span className="truncate text-sm font-semibold text-white">
+                          {user.name}
+                        </span>
+                        {user.verified && <VerifiedBadge />}
+                      </div>
+                      {lastMsg && (
+                        <span className="shrink-0 text-[11px] text-zinc-500">
+                          {formatRelativeTime(lastMsg.createdAt)}
+                        </span>
+                      )}
                     </div>
-                    {lastMsg && (
-                      <span className="shrink-0 text-[11px] text-zinc-500">
-                        {formatRelativeTime(lastMsg.createdAt)}
-                      </span>
-                    )}
+                    <div className="mt-0.5 flex items-center justify-between gap-2">
+                      <p className="truncate text-xs text-zinc-400">
+                        {lastMsg
+                          ? `${lastMsg.senderId === currentUser?.id ? "Du: " : ""}${lastMsg.content}`
+                          : user.headline || `@${user.handle}`}
+                      </p>
+                      {unread > 0 && (
+                        <span className="inline-flex h-4 min-w-4 shrink-0 items-center justify-center rounded-full bg-white px-1 text-[10px] font-bold text-black">
+                          {unread}
+                        </span>
+                      )}
+                    </div>
                   </div>
-                  <div className="mt-0.5 flex items-center justify-between gap-2">
-                    <p className="truncate text-xs text-zinc-400">
-                      {lastMsg
-                        ? `${lastMsg.senderId === currentUser.id ? "Du: " : ""}${lastMsg.content}`
-                        : user.headline}
-                    </p>
-                    {unread > 0 && (
-                      <span className="inline-flex h-4 min-w-4 shrink-0 items-center justify-center rounded-full bg-white px-1 text-[10px] font-bold text-black">
-                        {unread}
-                      </span>
-                    )}
-                  </div>
-                </div>
-              </button>
-            );
-          })}
+                </button>
+              );
+            })
+          )}
         </div>
       </aside>
 
@@ -242,7 +282,7 @@ export function MessagesView() {
                 </div>
               ) : (
                 activeThread.map((msg) => {
-                  const isMine = msg.senderId === currentUser.id;
+                  const isMine = msg.senderId === currentUser?.id;
                   return (
                     <div
                       key={msg.id}
@@ -294,7 +334,9 @@ export function MessagesView() {
           </>
         ) : (
           <div className="flex-1 flex items-center justify-center text-sm text-zinc-500">
-            Välj en person till vänster för att börja chatta.
+            {isLoading
+              ? "Laddar konversationer..."
+              : "När fler byggare går med kan ni chatta direkt här."}
           </div>
         )}
       </section>

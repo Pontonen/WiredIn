@@ -9,11 +9,32 @@ import React, {
   useRef,
   useState,
 } from "react";
-import { SEED_STATE } from "@/data/seed";
+import { EMPTY_STATE } from "@/lib/emptyState";
 import { slugify } from "@/lib/format";
-import { localRepository } from "@/lib/repository";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
+import {
+  dbAddMilestone,
+  dbAddPostReply,
+  dbAddProjectComment,
+  dbCreateNotification,
+  dbCreatePost,
+  dbCreateProject,
+  dbDeletePost,
+  dbDeletePostReply,
+  dbDeleteProjectComment,
+  dbMarkAllNotificationsRead,
+  dbMarkConversationRead,
+  dbSendDirectMessage,
+  dbToggleCommentLike,
+  dbTogglePostRelation,
+  dbToggleProjectRelation,
+  dbToggleUserFollow,
+  dbUpdateProfile,
+  dbUpdateProject,
+  fetchPlatformData,
+  makeUuid,
+} from "@/lib/supabase/db";
 import type {
   BannerPreset,
   Milestone,
@@ -78,24 +99,27 @@ export interface UpdateUserInput {
   avatarUrl?: string;
   role: User["role"];
   ambitionTags: string[];
+  onboarded?: boolean;
 }
 
 interface PlatformContextValue {
   state: PlatformState;
-  currentUser: User;
+  currentUser: User | null;
+  isLoading: boolean;
   unreadNotificationsCount: number;
   unreadMessagesCount: number;
   isSupabaseMode: boolean;
   authEmail: string | null;
   isAuthenticated: boolean;
   signOut: () => Promise<void>;
+  refreshData: () => Promise<void>;
   getUserById: (id: string) => User | undefined;
   getUserByHandle: (handle: string) => User | undefined;
   getProjectById: (id: string) => Project | undefined;
   getProjectBySlug: (slug: string) => Project | undefined;
 
   // Posts
-  createPost: (input: CreatePostInput) => Post;
+  createPost: (input: CreatePostInput) => Post | null;
   deletePost: (postId: string) => void;
   toggleLikePost: (postId: string) => void;
   toggleRepost: (postId: string) => void;
@@ -104,7 +128,7 @@ interface PlatformContextValue {
   deletePostReply: (postId: string, replyId: string) => void;
 
   // Projects
-  createProject: (input: CreateProjectInput) => Project;
+  createProject: (input: CreateProjectInput) => Project | null;
   updateProject: (projectId: string, input: UpdateProjectInput) => void;
   toggleFollowProject: (projectId: string) => void;
   toggleUpvoteProject: (projectId: string) => void;
@@ -118,8 +142,7 @@ interface PlatformContextValue {
 
   // Users
   toggleFollowUser: (targetUserId: string) => void;
-  updateCurrentUser: (input: UpdateUserInput) => void;
-  switchUser: (userId: string) => void;
+  updateCurrentUser: (input: UpdateUserInput) => Promise<void>;
 
   // Direct Messages & Pro Help
   sendDirectMessage: (recipientId: string, content: string) => void;
@@ -127,9 +150,8 @@ interface PlatformContextValue {
   submitProHelpRequest: (topic: string, message: string) => void;
   updateProHelpStatus: (id: string, status: ProHelpStatus) => void;
 
-  // Notifications & System
+  // Notifications
   markAllNotificationsRead: () => void;
-  resetDemoData: () => void;
 
   // Global UI state
   isComposerOpen: boolean;
@@ -148,13 +170,11 @@ interface PlatformContextValue {
 
 const PlatformContext = createContext<PlatformContextValue | null>(null);
 
-function makeId(prefix: string): string {
-  return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-}
-
 export function PlatformProvider({ children }: { children: React.ReactNode }) {
-  const [state, setState] = useState<PlatformState>(SEED_STATE);
-  const hydratedRef = useRef(false);
+  const [state, setState] = useState<PlatformState>(EMPTY_STATE);
+  const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [authEmail, setAuthEmail] = useState<string | null>(null);
+  const isSupabaseMode = isSupabaseConfigured();
 
   const [isComposerOpen, setComposerOpen] = useState(false);
   const [composerDefaultProjectId, setComposerDefaultProjectId] = useState<
@@ -163,110 +183,90 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
   const [isCommandOpen, setCommandOpen] = useState(false);
   const [activeNewsId, setActiveNewsId] = useState<string | null>(null);
   const [isAuthModalOpen, setAuthModalOpen] = useState(false);
-  const [authEmail, setAuthEmail] = useState<string | null>(null);
-  const isSupabaseMode = isSupabaseConfigured();
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  useEffect(() => {
-    const loaded = localRepository.load();
-    setState(loaded);
-    hydratedRef.current = true;
+  const showToast = useCallback((msg: string) => {
+    setToastMessage(msg);
+    if (toastTimerRef.current) {
+      clearTimeout(toastTimerRef.current);
+    }
+    toastTimerRef.current = setTimeout(() => {
+      setToastMessage(null);
+    }, 3200);
   }, []);
 
-  useEffect(() => {
-    if (!hydratedRef.current) return;
-    localRepository.save(state);
-  }, [state]);
-
-  useEffect(() => {
-    if (!isSupabaseMode) return;
-    const supabase = createSupabaseBrowserClient();
-    if (!supabase) return;
-
-    const syncAuthUser = async (
-      authUser: { id: string; email?: string; user_metadata?: Record<string, unknown> } | null
-    ) => {
-      if (!authUser) {
-        setAuthEmail(null);
-        return;
+  const loadFromSupabase = useCallback(
+    async (userId: string | null) => {
+      try {
+        const nextState = await fetchPlatformData(userId);
+        setState(nextState);
+      } catch {
+        showToast("Kunde inte hämta data från servern.");
+      } finally {
+        setIsLoading(false);
       }
+    },
+    [showToast]
+  );
 
-      setAuthEmail(authUser.email ?? null);
+  const refreshData = useCallback(async () => {
+    const supabase = createSupabaseBrowserClient();
+    if (!supabase) {
+      setIsLoading(false);
+      return;
+    }
+    const { data } = await supabase.auth.getUser();
+    setAuthEmail(data.user?.email ?? null);
+    await loadFromSupabase(data.user?.id ?? null);
+  }, [loadFromSupabase]);
 
-      const { data: profile } = await supabase
-        .from("profiles")
-        .select("*")
-        .eq("id", authUser.id)
-        .maybeSingle();
+  useEffect(() => {
+    if (!isSupabaseMode) {
+      setIsLoading(false);
+      return;
+    }
 
-      const fallbackName =
-        (profile?.name as string | undefined) ||
-        (authUser.user_metadata?.full_name as string | undefined) ||
-        (authUser.user_metadata?.name as string | undefined) ||
-        authUser.email?.split("@")[0] ||
-        "Ny byggare";
+    const supabase = createSupabaseBrowserClient();
+    if (!supabase) {
+      setIsLoading(false);
+      return;
+    }
 
-      const fallbackHandle =
-        (profile?.handle as string | undefined) ||
-        slugify(fallbackName).replace(/-/g, "") ||
-        `byggare_${authUser.id.slice(0, 5)}`;
-
-      const syncedUser: User = {
-        id: authUser.id,
-        handle: fallbackHandle,
-        name: fallbackName,
-        role: ((profile?.role as User["role"]) || "Bygger") as User["role"],
-        headline: (profile?.headline as string | undefined) || "Ny medlem på wired.in",
-        bio: (profile?.bio as string | undefined) || "",
-        city: (profile?.city as string | undefined) || "Stockholm",
-        website: (profile?.website as string | undefined) || undefined,
-        avatarTone:
-          (profile?.avatar_tone as string | undefined) ||
-          "from-zinc-700 to-zinc-900",
-        avatarUrl:
-          (profile?.avatar_url as string | undefined) ||
-          (authUser.user_metadata?.avatar_url as string | undefined) ||
-          undefined,
-        verified: Boolean(profile?.verified),
-        joinedAt: "Dec 2026",
-        followingUserIds: [],
-        followerBaseCount: 0,
-        ambitionTags: Array.isArray(profile?.ambition_tags)
-          ? (profile.ambition_tags as string[])
-          : ["SaaS", "Tillväxt"],
-      };
-
-      setState((prev) => {
-        const exists = prev.users.some((u) => u.id === syncedUser.id);
-        return {
-          ...prev,
-          currentUserId: syncedUser.id,
-          users: exists
-            ? prev.users.map((u) =>
-                u.id === syncedUser.id ? { ...u, ...syncedUser } : u
-              )
-            : [syncedUser, ...prev.users],
-        };
-      });
-    };
+    let active = true;
 
     void supabase.auth
       .getUser()
-      .then((res: { data: { user: { id: string; email?: string; user_metadata?: Record<string, unknown> } | null } }) => {
-        void syncAuthUser(res.data.user);
-      });
+      .then(
+        async (res: {
+          data: {
+            user: { id: string; email?: string } | null;
+          };
+        }) => {
+          if (!active) return;
+          const user = res.data.user;
+          setAuthEmail(user?.email ?? null);
+          await loadFromSupabase(user?.id ?? null);
+        }
+      );
 
     const { data: listener } = supabase.auth.onAuthStateChange(
-      (_event: string, session: { user: { id: string; email?: string; user_metadata?: Record<string, unknown> } } | null) => {
-        void syncAuthUser(session?.user ?? null);
+      (
+        _event: string,
+        session: { user: { id: string; email?: string } } | null
+      ) => {
+        if (!active) return;
+        const user = session?.user ?? null;
+        setAuthEmail(user?.email ?? null);
+        void loadFromSupabase(user?.id ?? null);
       }
     );
 
     return () => {
+      active = false;
       listener.subscription.unsubscribe();
     };
-  }, [isSupabaseMode]);
+  }, [isSupabaseMode, loadFromSupabase]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -279,43 +279,54 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
 
-  const showToast = useCallback((msg: string) => {
-    setToastMessage(msg);
-    if (toastTimerRef.current) {
-      clearTimeout(toastTimerRef.current);
-    }
-    toastTimerRef.current = setTimeout(() => {
-      setToastMessage(null);
-    }, 2800);
-  }, []);
+  const currentUser = useMemo(() => {
+    if (!state.currentUserId) return null;
+    return state.users.find((u) => u.id === state.currentUserId) ?? null;
+  }, [state.users, state.currentUserId]);
 
-  const openComposer = useCallback((defaultProjectId?: string) => {
-    setComposerDefaultProjectId(defaultProjectId);
-    setComposerOpen(true);
-  }, []);
+  const requireAuth = useCallback(
+    (actionLabel: string): User | null => {
+      if (!currentUser) {
+        setAuthModalOpen(true);
+        showToast(`Logga in för att ${actionLabel}`);
+        return null;
+      }
+      return currentUser;
+    },
+    [currentUser, showToast]
+  );
+
+  const openComposer = useCallback(
+    (defaultProjectId?: string) => {
+      if (!currentUser) {
+        setAuthModalOpen(true);
+        showToast("Logga in för att publicera inlägg");
+        return;
+      }
+      setComposerDefaultProjectId(defaultProjectId);
+      setComposerOpen(true);
+    },
+    [currentUser, showToast]
+  );
 
   const closeComposer = useCallback(() => {
     setComposerOpen(false);
     setComposerDefaultProjectId(undefined);
   }, []);
 
-  const currentUser = useMemo(() => {
-    return (
-      state.users.find((u) => u.id === state.currentUserId) ?? state.users[0]
-    );
-  }, [state.users, state.currentUserId]);
-
   const unreadNotificationsCount = useMemo(
-    () => state.notifications.filter((n) => !n.read).length,
-    [state.notifications]
+    () => (currentUser ? state.notifications.filter((n) => !n.read).length : 0),
+    [state.notifications, currentUser]
   );
 
   const unreadMessagesCount = useMemo(
     () =>
-      state.directMessages.filter(
-        (m) => m.recipientId === currentUser.id && !m.read
-      ).length,
-    [state.directMessages, currentUser.id]
+      currentUser
+        ? state.directMessages.filter(
+            (m) => m.recipientId === currentUser.id && !m.read
+          ).length
+        : 0,
+    [state.directMessages, currentUser]
   );
 
   const getUserById = useCallback(
@@ -342,11 +353,27 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
     [state.projects]
   );
 
+  const handleDbError = useCallback(
+    (err?: string) => {
+      if (!err) return;
+      showToast(`Kunde inte spara: ${err}`);
+      void refreshData();
+    },
+    [showToast, refreshData]
+  );
+
+  // --------------------------------------------------------------------------
+  // Posts
+  // --------------------------------------------------------------------------
+
   const createPost = useCallback(
-    (input: CreatePostInput): Post => {
+    (input: CreatePostInput): Post | null => {
+      const user = requireAuth("publicera inlägg");
+      if (!user) return null;
+
       const newPost: Post = {
-        id: makeId("post"),
-        authorId: state.currentUserId,
+        id: makeUuid(),
+        authorId: user.id,
         content: input.content.trim(),
         createdAt: new Date().toISOString(),
         tags: input.tags,
@@ -357,147 +384,231 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
         repostBaseCount: 0,
         repostedByIds: [],
         bookmarkedByIds: [],
-        views: 1,
+        views: 0,
         replies: [],
       };
+
       setState((prev) => ({
         ...prev,
         posts: [newPost, ...prev.posts],
       }));
       showToast("Inlägg publicerat");
+
+      void dbCreatePost(newPost).then((res) => handleDbError(res.error));
       return newPost;
     },
-    [state.currentUserId, showToast]
+    [requireAuth, showToast, handleDbError]
   );
 
   const deletePost = useCallback(
     (postId: string) => {
+      const user = requireAuth("ta bort inlägg");
+      if (!user) return;
       setState((prev) => ({
         ...prev,
         posts: prev.posts.filter((p) => p.id !== postId),
       }));
       showToast("Inlägg raderat");
+      void dbDeletePost(postId).then((res) => handleDbError(res.error));
     },
-    [showToast]
+    [requireAuth, showToast, handleDbError]
   );
 
-  const toggleLikePost = useCallback((postId: string) => {
-    setState((prev) => ({
-      ...prev,
-      posts: prev.posts.map((post) => {
-        if (post.id !== postId) return post;
-        const exists = post.likedByIds.includes(prev.currentUserId);
-        return {
-          ...post,
-          likedByIds: exists
-            ? post.likedByIds.filter((id) => id !== prev.currentUserId)
-            : [...post.likedByIds, prev.currentUserId],
-        };
-      }),
-    }));
-  }, []);
+  const toggleLikePost = useCallback(
+    (postId: string) => {
+      const user = requireAuth("gilla inlägg");
+      if (!user) return;
 
-  const toggleRepost = useCallback((postId: string) => {
-    setState((prev) => ({
-      ...prev,
-      posts: prev.posts.map((post) => {
-        if (post.id !== postId) return post;
-        const exists = post.repostedByIds.includes(prev.currentUserId);
-        return {
-          ...post,
-          repostedByIds: exists
-            ? post.repostedByIds.filter((id) => id !== prev.currentUserId)
-            : [...post.repostedByIds, prev.currentUserId],
-        };
-      }),
-    }));
-  }, []);
+      const target = state.posts.find((p) => p.id === postId);
+      if (!target) return;
+      const shouldAdd = !target.likedByIds.includes(user.id);
+
+      setState((prev) => ({
+        ...prev,
+        posts: prev.posts.map((post) => {
+          if (post.id !== postId) return post;
+          return {
+            ...post,
+            likedByIds: shouldAdd
+              ? [...post.likedByIds, user.id]
+              : post.likedByIds.filter((id) => id !== user.id),
+          };
+        }),
+      }));
+
+      void dbTogglePostRelation("post_likes", postId, user.id, shouldAdd).then(
+        (res) => {
+          if (res.error) handleDbError(res.error);
+          else if (shouldAdd && target.authorId !== user.id) {
+            void dbCreateNotification({
+              recipientId: target.authorId,
+              actorId: user.id,
+              kind: "like",
+              message: `${user.name} gillade ditt inlägg`,
+              href: `/u/${user.handle}`,
+            });
+          }
+        }
+      );
+    },
+    [requireAuth, state.posts, handleDbError]
+  );
+
+  const toggleRepost = useCallback(
+    (postId: string) => {
+      const user = requireAuth("dela inlägg");
+      if (!user) return;
+
+      const target = state.posts.find((p) => p.id === postId);
+      if (!target) return;
+      const shouldAdd = !target.repostedByIds.includes(user.id);
+
+      setState((prev) => ({
+        ...prev,
+        posts: prev.posts.map((post) => {
+          if (post.id !== postId) return post;
+          return {
+            ...post,
+            repostedByIds: shouldAdd
+              ? [...post.repostedByIds, user.id]
+              : post.repostedByIds.filter((id) => id !== user.id),
+          };
+        }),
+      }));
+
+      void dbTogglePostRelation(
+        "post_reposts",
+        postId,
+        user.id,
+        shouldAdd
+      ).then((res) => handleDbError(res.error));
+    },
+    [requireAuth, state.posts, handleDbError]
+  );
 
   const toggleBookmarkPost = useCallback(
     (postId: string) => {
-      setState((prev) => {
-        let added = false;
-        const posts = prev.posts.map((post) => {
+      const user = requireAuth("spara inlägg");
+      if (!user) return;
+
+      const target = state.posts.find((p) => p.id === postId);
+      if (!target) return;
+      const shouldAdd = !target.bookmarkedByIds.includes(user.id);
+
+      setState((prev) => ({
+        ...prev,
+        posts: prev.posts.map((post) => {
           if (post.id !== postId) return post;
-          const exists = post.bookmarkedByIds.includes(prev.currentUserId);
-          added = !exists;
           return {
             ...post,
-            bookmarkedByIds: exists
-              ? post.bookmarkedByIds.filter((id) => id !== prev.currentUserId)
-              : [...post.bookmarkedByIds, prev.currentUserId],
+            bookmarkedByIds: shouldAdd
+              ? [...post.bookmarkedByIds, user.id]
+              : post.bookmarkedByIds.filter((id) => id !== user.id),
           };
-        });
-        showToast(added ? "Sparat i dina bokmärken" : "Borttaget från sparade");
-        return { ...prev, posts };
-      });
+        }),
+      }));
+      showToast(
+        shouldAdd ? "Sparat i dina bokmärken" : "Borttaget från sparade"
+      );
+
+      void dbTogglePostRelation(
+        "post_bookmarks",
+        postId,
+        user.id,
+        shouldAdd
+      ).then((res) => handleDbError(res.error));
     },
-    [showToast]
+    [requireAuth, state.posts, showToast, handleDbError]
   );
 
   const addPostReply = useCallback(
     (postId: string, content: string) => {
+      const user = requireAuth("svara på inlägg");
+      if (!user) return;
       const trimmed = content.trim();
       if (!trimmed) return;
+
+      const target = state.posts.find((p) => p.id === postId);
+      const reply = {
+        id: makeUuid(),
+        postId,
+        authorId: user.id,
+        content: trimmed,
+        createdAt: new Date().toISOString(),
+      };
+
       setState((prev) => ({
         ...prev,
         posts: prev.posts.map((post) =>
           post.id === postId
-            ? {
-                ...post,
-                replies: [
-                  ...post.replies,
-                  {
-                    id: makeId("rep"),
-                    postId,
-                    authorId: prev.currentUserId,
-                    content: trimmed,
-                    createdAt: new Date().toISOString(),
-                  },
-                ],
-              }
+            ? { ...post, replies: [...post.replies, reply] }
             : post
         ),
       }));
       showToast("Svar skickat");
+
+      void dbAddPostReply(reply).then((res) => {
+        if (res.error) handleDbError(res.error);
+        else if (target && target.authorId !== user.id) {
+          void dbCreateNotification({
+            recipientId: target.authorId,
+            actorId: user.id,
+            kind: "comment",
+            message: `${user.name} svarade på ditt inlägg`,
+            href: `/u/${user.handle}`,
+          });
+        }
+      });
     },
-    [showToast]
+    [requireAuth, state.posts, showToast, handleDbError]
   );
 
-  const deletePostReply = useCallback((postId: string, replyId: string) => {
-    setState((prev) => ({
-      ...prev,
-      posts: prev.posts.map((post) =>
-        post.id === postId
-          ? {
-              ...post,
-              replies: post.replies.filter((r) => r.id !== replyId),
-            }
-          : post
-      ),
-    }));
-  }, []);
+  const deletePostReply = useCallback(
+    (postId: string, replyId: string) => {
+      const user = requireAuth("ta bort svar");
+      if (!user) return;
+      setState((prev) => ({
+        ...prev,
+        posts: prev.posts.map((post) =>
+          post.id === postId
+            ? { ...post, replies: post.replies.filter((r) => r.id !== replyId) }
+            : post
+        ),
+      }));
+      void dbDeletePostReply(replyId).then((res) => handleDbError(res.error));
+    },
+    [requireAuth, handleDbError]
+  );
+
+  // --------------------------------------------------------------------------
+  // Projects
+  // --------------------------------------------------------------------------
 
   const createProject = useCallback(
-    (input: CreateProjectInput): Project => {
-      const baseSlug = slugify(input.name);
-      const existingSlugs = new Set(
-        state.projects.map((p) => p.slug.toLowerCase())
-      );
+    (input: CreateProjectInput): Project | null => {
+      const user = requireAuth("skapa en projektprofil");
+      if (!user) return null;
+
+      const baseSlug = slugify(input.name) || "projekt";
       let finalSlug = baseSlug;
       let counter = 2;
-      while (existingSlugs.has(finalSlug)) {
+      while (state.projects.some((p) => p.slug === finalSlug)) {
         finalSlug = `${baseSlug}-${counter}`;
         counter += 1;
       }
 
       const nowIso = new Date().toISOString();
+      const monthLabel = new Date().toLocaleDateString("sv-SE", {
+        month: "short",
+        year: "numeric",
+      });
+
       const milestones: Milestone[] = input.firstMilestoneTitle?.trim()
         ? [
             {
-              id: makeId("ms"),
+              id: makeUuid(),
               title: input.firstMilestoneTitle.trim(),
-              date: "Dec 2026",
+              date: monthLabel,
               description:
                 input.firstMilestoneDescription?.trim() ||
                 "Första publicerade milstolpen på wired.in.",
@@ -507,9 +618,9 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
           ]
         : [
             {
-              id: makeId("ms"),
+              id: makeUuid(),
               title: "Projektprofil lanserad på wired.in",
-              date: "Dec 2026",
+              date: monthLabel,
               description: `${input.name} är nu live för feedback och nya kontakter.`,
               metricBadge: input.stage,
               kind: "launch",
@@ -530,19 +641,21 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
           sublabel: input.category,
         },
         {
-          label: "Bas",
-          value: input.city.trim() || "Sverige",
-          sublabel: "Team: 1 grundare",
+          label: "Stad",
+          value: input.city.trim() || "Stockholm",
+          sublabel: "Bas",
         },
         {
-          label: "Milstolpar",
-          value: String(milestones.length),
-          sublabel: "Verifierad logg",
+          label: "Startat",
+          value: monthLabel,
+          sublabel: "Team: 1 person",
         },
       ];
 
+      const founderTitle = input.founderTitle.trim() || "Grundare";
+
       const newProject: Project = {
-        id: makeId("proj"),
+        id: makeUuid(),
         slug: finalSlug,
         name: input.name.trim(),
         tagline: input.tagline.trim(),
@@ -550,12 +663,13 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
         businessModel:
           input.businessModel.trim() || "Under utveckling / definieras.",
         lookingFor:
-          input.lookingFor.trim() || "Feedback, tidiga användare och vassa kontakter.",
+          input.lookingFor.trim() ||
+          "Feedback, tidiga användare och vassa kontakter.",
         category: input.category,
         stage: input.stage,
         city: input.city.trim() || "Stockholm",
         website: input.website?.trim() || undefined,
-        founded: "Dec 2026",
+        founded: monthLabel,
         teamSize: "1 grundare",
         bannerPreset: input.bannerPreset,
         logoGlyph: "monogram",
@@ -565,247 +679,357 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
         revenueLabel: input.revenueLabel.trim() || "Pre-revenue",
         revenueDelta: input.revenueDelta?.trim() || undefined,
         featured: false,
-        founderIds: [
-          {
-            userId: state.currentUserId,
-            title: input.founderTitle.trim() || "Grundare",
-          },
-        ],
+        founderIds: [{ userId: user.id, title: founderTitle }],
         metrics,
         revenueHistory:
           input.monthlyRevenueSek && input.monthlyRevenueSek > 0
             ? [
                 {
-                  month: "Okt",
-                  amount: Math.round(input.monthlyRevenueSek * 0.55),
+                  month: monthLabel.split(" ")[0],
+                  amount: input.monthlyRevenueSek,
                 },
-                {
-                  month: "Nov",
-                  amount: Math.round(input.monthlyRevenueSek * 0.78),
-                },
-                { month: "Dec", amount: input.monthlyRevenueSek },
               ]
             : [],
         milestones,
         tags: input.tags,
-        followerBaseCount: 1,
-        followedByIds: [state.currentUserId],
-        upvoteBaseCount: 1,
-        upvotedByIds: [state.currentUserId],
+        followerBaseCount: 0,
+        followedByIds: [user.id],
+        upvoteBaseCount: 0,
+        upvotedByIds: [user.id],
         createdAt: nowIso,
       };
 
-      setState((prev) => {
-        const posts = input.shareLaunchPost
-          ? [
-              {
-                id: makeId("post"),
-                authorId: prev.currentUserId,
-                content: `Lanserade precis projektsidan för ${newProject.name} på wired.in.\n\n${newProject.tagline}\n\nKika in profilen och lämna gärna feedback! #Lansering`,
-                createdAt: nowIso,
-                tags: ["Lansering", ...newProject.tags.slice(0, 2)],
-                projectId: newProject.id,
-                milestone: newProject.revenueLabel
-                  ? {
-                      label: "Nytt projekt",
-                      value: newProject.revenueLabel,
-                      delta: newProject.revenueDelta,
-                    }
-                  : undefined,
-                likeBaseCount: 0,
-                likedByIds: [],
-                repostBaseCount: 0,
-                repostedByIds: [],
-                bookmarkedByIds: [],
-                views: 1,
-                replies: [],
-              },
-              ...prev.posts,
-            ]
-          : prev.posts;
+      const launchPost: Post | null = input.shareLaunchPost
+        ? {
+            id: makeUuid(),
+            authorId: user.id,
+            content: `Lanserade precis projektsidan för ${newProject.name} på wired.in.\n\n${newProject.tagline}\n\nKika in profilen och lämna gärna feedback! #Lansering`,
+            createdAt: nowIso,
+            tags: ["Lansering", ...newProject.tags.slice(0, 2)],
+            projectId: newProject.id,
+            milestone: newProject.revenueLabel
+              ? {
+                  label: "Nytt projekt",
+                  value: newProject.revenueLabel,
+                  delta: newProject.revenueDelta,
+                }
+              : undefined,
+            likeBaseCount: 0,
+            likedByIds: [],
+            repostBaseCount: 0,
+            repostedByIds: [],
+            bookmarkedByIds: [],
+            views: 0,
+            replies: [],
+          }
+        : null;
 
-        return {
-          ...prev,
-          projects: [newProject, ...prev.projects],
-          posts,
-        };
+      setState((prev) => ({
+        ...prev,
+        projects: [newProject, ...prev.projects],
+        posts: launchPost ? [launchPost, ...prev.posts] : prev.posts,
+      }));
+      showToast(`${newProject.name} är live!`);
+
+      void dbCreateProject(newProject, user.id, founderTitle).then((res) => {
+        if (res.error) {
+          handleDbError(res.error);
+          return;
+        }
+        if (launchPost) {
+          void dbCreatePost(launchPost).then((pRes) =>
+            handleDbError(pRes.error)
+          );
+        }
       });
 
-      showToast(`${newProject.name} är live!`);
       return newProject;
     },
-    [state.projects, state.currentUserId, showToast]
+    [requireAuth, state.projects, showToast, handleDbError]
   );
 
   const updateProject = useCallback(
     (projectId: string, input: UpdateProjectInput) => {
-      setState((prev) => ({
-        ...prev,
-        projects: prev.projects.map((p) => {
-          if (p.id !== projectId) return p;
-          const nextMetrics = p.metrics.map((m, idx) => {
-            if (idx === 0) {
-              return {
-                ...m,
-                value: input.revenueLabel || m.value,
-                delta: input.revenueDelta ?? m.delta,
-              };
-            }
-            return m;
-          });
-          return {
-            ...p,
-            tagline: input.tagline.trim(),
-            description: input.description.trim(),
-            businessModel: input.businessModel.trim(),
-            lookingFor: input.lookingFor.trim(),
-            stage: input.stage,
-            website: input.website?.trim() || undefined,
-            revenueLabel: input.revenueLabel.trim() || p.revenueLabel,
-            revenueDelta: input.revenueDelta?.trim() || undefined,
-            monthlyRevenueSek: input.monthlyRevenueSek,
-            metrics: nextMetrics,
-          };
-        }),
-      }));
-      showToast("Projektprofil uppdaterad");
-    },
-    [showToast]
-  );
+      const user = requireAuth("redigera projekt");
+      if (!user) return;
 
-  const toggleFollowProject = useCallback((projectId: string) => {
-    setState((prev) => ({
-      ...prev,
-      projects: prev.projects.map((p) => {
-        if (p.id !== projectId) return p;
-        const exists = p.followedByIds.includes(prev.currentUserId);
-        return {
-          ...p,
-          followedByIds: exists
-            ? p.followedByIds.filter((id) => id !== prev.currentUserId)
-            : [...p.followedByIds, prev.currentUserId],
-        };
-      }),
-    }));
-  }, []);
-
-  const toggleUpvoteProject = useCallback((projectId: string) => {
-    setState((prev) => ({
-      ...prev,
-      projects: prev.projects.map((p) => {
-        if (p.id !== projectId) return p;
-        const exists = p.upvotedByIds.includes(prev.currentUserId);
-        return {
-          ...p,
-          upvotedByIds: exists
-            ? p.upvotedByIds.filter((id) => id !== prev.currentUserId)
-            : [...p.upvotedByIds, prev.currentUserId],
-        };
-      }),
-    }));
-  }, []);
-
-  const addMilestone = useCallback(
-    (projectId: string, milestone: Omit<Milestone, "id">) => {
-      const next: Milestone = {
-        ...milestone,
-        id: makeId("ms"),
-      };
       setState((prev) => ({
         ...prev,
         projects: prev.projects.map((p) =>
           p.id === projectId
-            ? { ...p, milestones: [next, ...p.milestones] }
+            ? {
+                ...p,
+                tagline: input.tagline.trim(),
+                description: input.description.trim(),
+                businessModel: input.businessModel.trim(),
+                lookingFor: input.lookingFor.trim(),
+                stage: input.stage,
+                website: input.website?.trim() || undefined,
+                revenueLabel: input.revenueLabel.trim() || p.revenueLabel,
+                revenueDelta: input.revenueDelta?.trim() || undefined,
+                monthlyRevenueSek: input.monthlyRevenueSek,
+              }
+            : p
+        ),
+      }));
+      showToast("Projektprofil uppdaterad");
+
+      void dbUpdateProject(projectId, input).then((res) =>
+        handleDbError(res.error)
+      );
+    },
+    [requireAuth, showToast, handleDbError]
+  );
+
+  const toggleFollowProject = useCallback(
+    (projectId: string) => {
+      const user = requireAuth("följa projekt");
+      if (!user) return;
+
+      const target = state.projects.find((p) => p.id === projectId);
+      if (!target) return;
+      const shouldAdd = !target.followedByIds.includes(user.id);
+
+      setState((prev) => ({
+        ...prev,
+        projects: prev.projects.map((p) => {
+          if (p.id !== projectId) return p;
+          return {
+            ...p,
+            followedByIds: shouldAdd
+              ? [...p.followedByIds, user.id]
+              : p.followedByIds.filter((id) => id !== user.id),
+          };
+        }),
+      }));
+
+      void dbToggleProjectRelation(
+        "project_follows",
+        projectId,
+        user.id,
+        shouldAdd
+      ).then((res) => handleDbError(res.error));
+    },
+    [requireAuth, state.projects, handleDbError]
+  );
+
+  const toggleUpvoteProject = useCallback(
+    (projectId: string) => {
+      const user = requireAuth("stötta projekt");
+      if (!user) return;
+
+      const target = state.projects.find((p) => p.id === projectId);
+      if (!target) return;
+      const shouldAdd = !target.upvotedByIds.includes(user.id);
+
+      setState((prev) => ({
+        ...prev,
+        projects: prev.projects.map((p) => {
+          if (p.id !== projectId) return p;
+          return {
+            ...p,
+            upvotedByIds: shouldAdd
+              ? [...p.upvotedByIds, user.id]
+              : p.upvotedByIds.filter((id) => id !== user.id),
+          };
+        }),
+      }));
+
+      void dbToggleProjectRelation(
+        "project_upvotes",
+        projectId,
+        user.id,
+        shouldAdd
+      ).then((res) => {
+        if (res.error) handleDbError(res.error);
+        else if (shouldAdd) {
+          for (const founder of target.founderIds) {
+            if (founder.userId !== user.id) {
+              void dbCreateNotification({
+                recipientId: founder.userId,
+                actorId: user.id,
+                kind: "upvote",
+                message: `${user.name} stöttade ${target.name}`,
+                href: `/projekt/${target.slug}`,
+              });
+            }
+          }
+        }
+      });
+    },
+    [requireAuth, state.projects, handleDbError]
+  );
+
+  const addMilestone = useCallback(
+    (projectId: string, milestone: Omit<Milestone, "id">) => {
+      const user = requireAuth("lägga till milstolpe");
+      if (!user) return;
+      const newMs: Milestone = { ...milestone, id: makeUuid() };
+
+      setState((prev) => ({
+        ...prev,
+        projects: prev.projects.map((p) =>
+          p.id === projectId
+            ? { ...p, milestones: [newMs, ...p.milestones] }
             : p
         ),
       }));
       showToast("Milstolpe tillagd");
+
+      void dbAddMilestone(projectId, newMs).then((res) =>
+        handleDbError(res.error)
+      );
     },
-    [showToast]
+    [requireAuth, showToast, handleDbError]
   );
 
   const addProjectComment = useCallback(
     (projectId: string, content: string) => {
+      const user = requireAuth("kommentera projekt");
+      if (!user) return;
       const trimmed = content.trim();
       if (!trimmed) return;
+
+      const target = state.projects.find((p) => p.id === projectId);
+      const comment = {
+        id: makeUuid(),
+        projectId,
+        authorId: user.id,
+        content: trimmed,
+        createdAt: new Date().toISOString(),
+        likedByIds: [],
+        likeBaseCount: 0,
+      };
+
       setState((prev) => ({
         ...prev,
-        projectComments: [
-          {
-            id: makeId("pc"),
-            projectId,
-            authorId: prev.currentUserId,
-            content: trimmed,
-            createdAt: new Date().toISOString(),
-            likedByIds: [],
-            likeBaseCount: 0,
-          },
-          ...prev.projectComments,
-        ],
+        projectComments: [comment, ...prev.projectComments],
       }));
       showToast("Kommentar publicerad");
+
+      void dbAddProjectComment(comment).then((res) => {
+        if (res.error) handleDbError(res.error);
+        else if (target) {
+          for (const founder of target.founderIds) {
+            if (founder.userId !== user.id) {
+              void dbCreateNotification({
+                recipientId: founder.userId,
+                actorId: user.id,
+                kind: "comment",
+                message: `${user.name} kommenterade på ${target.name}`,
+                href: `/projekt/${target.slug}`,
+              });
+            }
+          }
+        }
+      });
     },
-    [showToast]
+    [requireAuth, state.projects, showToast, handleDbError]
   );
 
   const deleteProjectComment = useCallback(
     (commentId: string) => {
+      const user = requireAuth("ta bort kommentar");
+      if (!user) return;
       setState((prev) => ({
         ...prev,
         projectComments: prev.projectComments.filter((c) => c.id !== commentId),
       }));
       showToast("Kommentar borttagen");
+      void dbDeleteProjectComment(commentId).then((res) =>
+        handleDbError(res.error)
+      );
     },
-    [showToast]
+    [requireAuth, showToast, handleDbError]
   );
 
-  const toggleLikeProjectComment = useCallback((commentId: string) => {
-    setState((prev) => ({
-      ...prev,
-      projectComments: prev.projectComments.map((c) => {
-        if (c.id !== commentId) return c;
-        const exists = c.likedByIds.includes(prev.currentUserId);
-        return {
-          ...c,
-          likedByIds: exists
-            ? c.likedByIds.filter((id) => id !== prev.currentUserId)
-            : [...c.likedByIds, prev.currentUserId],
-        };
-      }),
-    }));
-  }, []);
+  const toggleLikeProjectComment = useCallback(
+    (commentId: string) => {
+      const user = requireAuth("gilla kommentar");
+      if (!user) return;
 
-  const toggleFollowUser = useCallback((targetUserId: string) => {
-    setState((prev) => {
-      if (targetUserId === prev.currentUserId) return prev;
-      return {
+      const target = state.projectComments.find((c) => c.id === commentId);
+      if (!target) return;
+      const shouldAdd = !target.likedByIds.includes(user.id);
+
+      setState((prev) => ({
         ...prev,
-        users: prev.users.map((u) => {
-          if (u.id !== prev.currentUserId) return u;
-          const exists = u.followingUserIds.includes(targetUserId);
+        projectComments: prev.projectComments.map((c) => {
+          if (c.id !== commentId) return c;
           return {
-            ...u,
-            followingUserIds: exists
-              ? u.followingUserIds.filter((id) => id !== targetUserId)
-              : [...u.followingUserIds, targetUserId],
+            ...c,
+            likedByIds: shouldAdd
+              ? [...c.likedByIds, user.id]
+              : c.likedByIds.filter((id) => id !== user.id),
           };
         }),
-      };
-    });
-  }, []);
+      }));
+
+      void dbToggleCommentLike(commentId, user.id, shouldAdd).then((res) =>
+        handleDbError(res.error)
+      );
+    },
+    [requireAuth, state.projectComments, handleDbError]
+  );
+
+  // --------------------------------------------------------------------------
+  // Users
+  // --------------------------------------------------------------------------
+
+  const toggleFollowUser = useCallback(
+    (targetUserId: string) => {
+      const user = requireAuth("följa användare");
+      if (!user || targetUserId === user.id) return;
+
+      const shouldAdd = !user.followingUserIds.includes(targetUserId);
+
+      setState((prev) => ({
+        ...prev,
+        users: prev.users.map((u) => {
+          if (u.id !== user.id) return u;
+          return {
+            ...u,
+            followingUserIds: shouldAdd
+              ? [...u.followingUserIds, targetUserId]
+              : u.followingUserIds.filter((id) => id !== targetUserId),
+          };
+        }),
+      }));
+
+      void dbToggleUserFollow(user.id, targetUserId, shouldAdd).then((res) => {
+        if (res.error) handleDbError(res.error);
+        else if (shouldAdd) {
+          void dbCreateNotification({
+            recipientId: targetUserId,
+            actorId: user.id,
+            kind: "follow",
+            message: `${user.name} började följa dig`,
+            href: `/u/${user.handle}`,
+          });
+        }
+      });
+    },
+    [requireAuth, handleDbError]
+  );
 
   const updateCurrentUser = useCallback(
-    (input: UpdateUserInput) => {
+    async (input: UpdateUserInput) => {
+      const user = requireAuth("uppdatera profil");
+      if (!user) return;
+
+      const cleanName = input.name.trim() || user.name;
+      const cleanHandle = input.handle?.trim()
+        ? slugify(input.handle.trim()).replace(/-/g, "") || user.handle
+        : user.handle;
+
       setState((prev) => ({
         ...prev,
         users: prev.users.map((u) =>
-          u.id === prev.currentUserId
+          u.id === user.id
             ? {
                 ...u,
-                name: input.name.trim() || u.name,
-                handle: input.handle?.trim()
-                  ? slugify(input.handle.trim()).replace(/-/g, "") || u.handle
-                  : u.handle,
+                name: cleanName,
+                handle: cleanHandle,
                 headline: input.headline.trim(),
                 bio: input.bio.trim(),
                 city: input.city.trim() || u.city,
@@ -814,13 +1038,33 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
                   input.avatarUrl !== undefined ? input.avatarUrl : u.avatarUrl,
                 role: input.role,
                 ambitionTags: input.ambitionTags,
+                onboarded:
+                  input.onboarded !== undefined ? input.onboarded : u.onboarded,
               }
             : u
         ),
       }));
+
+      const res = await dbUpdateProfile(user.id, {
+        name: cleanName,
+        handle: cleanHandle,
+        headline: input.headline.trim(),
+        bio: input.bio.trim(),
+        city: input.city.trim() || user.city,
+        website: input.website?.trim() || undefined,
+        avatarUrl: input.avatarUrl,
+        role: input.role,
+        ambitionTags: input.ambitionTags,
+        onboarded: input.onboarded,
+      });
+
+      if (res.error) {
+        handleDbError(res.error);
+        return;
+      }
       showToast("Profil uppdaterad");
     },
-    [showToast]
+    [requireAuth, showToast, handleDbError]
   );
 
   const signOut = useCallback(async () => {
@@ -829,66 +1073,64 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
       await supabase.auth.signOut();
     }
     setAuthEmail(null);
-    setState((prev) => ({
-      ...prev,
-      currentUserId: SEED_STATE.currentUserId,
-    }));
+    await loadFromSupabase(null);
     showToast("Utloggad");
-  }, [showToast]);
+  }, [loadFromSupabase, showToast]);
+
+  // --------------------------------------------------------------------------
+  // Direct Messages & Pro Help
+  // --------------------------------------------------------------------------
 
   const sendDirectMessage = useCallback(
     (recipientId: string, content: string) => {
+      const user = requireAuth("skicka meddelanden");
+      if (!user) return;
       const trimmed = content.trim();
-      if (!trimmed || !recipientId || recipientId === state.currentUserId) return;
+      if (!trimmed || !recipientId || recipientId === user.id) return;
 
-      const msgId = makeId("dm");
-      const nowIso = new Date().toISOString();
+      const msg = {
+        id: makeUuid(),
+        senderId: user.id,
+        recipientId,
+        content: trimmed,
+        createdAt: new Date().toISOString(),
+        read: false,
+      };
 
       setState((prev) => ({
         ...prev,
-        directMessages: [
-          ...prev.directMessages,
-          {
-            id: msgId,
-            senderId: prev.currentUserId,
-            recipientId,
-            content: trimmed,
-            createdAt: nowIso,
-            read: false,
-          },
-        ],
+        directMessages: [...prev.directMessages, msg],
       }));
 
-      if (isSupabaseMode) {
-        void fetch("/api/messages", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ recipientId, content: trimmed }),
-        }).catch(() => {});
-      }
+      void dbSendDirectMessage(msg).then((res) => handleDbError(res.error));
     },
-    [state.currentUserId, isSupabaseMode]
+    [requireAuth, handleDbError]
   );
 
-  const markConversationRead = useCallback((otherUserId: string) => {
-    setState((prev) => {
-      const hasUnread = prev.directMessages.some(
+  const markConversationRead = useCallback(
+    (otherUserId: string) => {
+      if (!currentUser) return;
+      const hasUnread = state.directMessages.some(
         (m) =>
           m.senderId === otherUserId &&
-          m.recipientId === prev.currentUserId &&
+          m.recipientId === currentUser.id &&
           !m.read
       );
-      if (!hasUnread) return prev;
-      return {
+      if (!hasUnread) return;
+
+      setState((prev) => ({
         ...prev,
         directMessages: prev.directMessages.map((m) =>
-          m.senderId === otherUserId && m.recipientId === prev.currentUserId
+          m.senderId === otherUserId && m.recipientId === currentUser.id
             ? { ...m, read: true }
             : m
         ),
-      };
-    });
-  }, []);
+      }));
+
+      void dbMarkConversationRead(currentUser.id, otherUserId);
+    },
+    [currentUser, state.directMessages]
+  );
 
   const submitProHelpRequest = useCallback(
     (topic: string, message: string) => {
@@ -901,8 +1143,8 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
         ...prev,
         proHelpRequests: [
           {
-            id: makeId("pro"),
-            userId: prev.currentUserId,
+            id: makeUuid(),
+            userId: currentUser?.id,
             topic: cleanTopic,
             message: cleanMessage,
             status: "ny",
@@ -916,11 +1158,19 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ topic: cleanTopic, message: cleanMessage }),
-      }).catch(() => {});
-
-      showToast("Förfrågan skickad — vi matchar dig med rätt proffs!");
+      })
+        .then(async (res) => {
+          if (!res.ok) {
+            showToast("Kunde inte skicka förfrågan — försök igen.");
+          } else {
+            showToast("Förfrågan skickad — vi matchar dig med rätt proffs!");
+          }
+        })
+        .catch(() => {
+          showToast("Kunde inte skicka förfrågan — försök igen.");
+        });
     },
-    [showToast]
+    [currentUser, showToast]
   );
 
   const updateProHelpStatus = useCallback(
@@ -936,50 +1186,42 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ id, status }),
-      }).catch(() => {});
-
-      showToast(`Status uppdaterad till ${status}`);
+      }).then((res) => {
+        if (!res.ok) {
+          showToast("Kunde inte uppdatera status.");
+          return;
+        }
+        showToast(`Status uppdaterad till ${status}`);
+      });
     },
     [showToast]
   );
 
-  const switchUser = useCallback(
-    (userId: string) => {
-      const target = state.users.find((u) => u.id === userId);
-      if (!target) return;
-      setState((prev) => ({
-        ...prev,
-        currentUserId: userId,
-      }));
-      showToast(`Aktiv profil: ${target.name}`);
-    },
-    [state.users, showToast]
-  );
-
   const markAllNotificationsRead = useCallback(() => {
+    const user = requireAuth("markera notiser");
+    if (!user) return;
     setState((prev) => ({
       ...prev,
       notifications: prev.notifications.map((n) => ({ ...n, read: true })),
     }));
     showToast("Alla notiser markerade som lästa");
-  }, [showToast]);
-
-  const resetDemoData = useCallback(() => {
-    const fresh = localRepository.reset();
-    setState(fresh);
-    showToast("Demodata återställd");
-  }, [showToast]);
+    void dbMarkAllNotificationsRead(user.id).then((res) =>
+      handleDbError(res.error)
+    );
+  }, [requireAuth, showToast, handleDbError]);
 
   const value = useMemo<PlatformContextValue>(
     () => ({
       state,
       currentUser,
+      isLoading,
       unreadNotificationsCount,
       unreadMessagesCount,
       isSupabaseMode,
       authEmail,
       isAuthenticated: Boolean(authEmail),
       signOut,
+      refreshData,
       getUserById,
       getUserByHandle,
       getProjectById,
@@ -1001,13 +1243,11 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
       toggleLikeProjectComment,
       toggleFollowUser,
       updateCurrentUser,
-      switchUser,
       sendDirectMessage,
       markConversationRead,
       submitProHelpRequest,
       updateProHelpStatus,
       markAllNotificationsRead,
-      resetDemoData,
       isComposerOpen,
       composerDefaultProjectId,
       openComposer,
@@ -1024,11 +1264,13 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
     [
       state,
       currentUser,
+      isLoading,
       unreadNotificationsCount,
       unreadMessagesCount,
       isSupabaseMode,
       authEmail,
       signOut,
+      refreshData,
       getUserById,
       getUserByHandle,
       getProjectById,
@@ -1050,13 +1292,11 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
       toggleLikeProjectComment,
       toggleFollowUser,
       updateCurrentUser,
-      switchUser,
       sendDirectMessage,
       markConversationRead,
       submitProHelpRequest,
       updateProHelpStatus,
       markAllNotificationsRead,
-      resetDemoData,
       isComposerOpen,
       composerDefaultProjectId,
       openComposer,

@@ -13,8 +13,12 @@ export function ProjectCard({ project }: { project: Project }) {
   const { currentUser, toggleFollowProject, toggleUpvoteProject } =
     usePlatform();
 
-  const isFollowing = project.followedByIds.includes(currentUser.id);
-  const isUpvoted = project.upvotedByIds.includes(currentUser.id);
+  const isFollowing = Boolean(
+    currentUser && project.followedByIds.includes(currentUser.id)
+  );
+  const isUpvoted = Boolean(
+    currentUser && project.upvotedByIds.includes(currentUser.id)
+  );
   const followerCount =
     project.followerBaseCount + project.followedByIds.length;
   const upvoteCount = project.upvoteBaseCount + project.upvotedByIds.length;

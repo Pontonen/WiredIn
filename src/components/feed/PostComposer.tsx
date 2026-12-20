@@ -31,7 +31,7 @@ export function PostComposer({
   autoFocus = false,
   compact = false,
 }: PostComposerProps) {
-  const { state, currentUser, createPost } = usePlatform();
+  const { state, currentUser, createPost, setAuthModalOpen } = usePlatform();
   const [content, setContent] = useState("");
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
   const [projectId, setProjectId] = useState<string>(defaultProjectId ?? "");
@@ -87,6 +87,28 @@ export function PostComposer({
     setMsDelta("");
     onSuccess?.();
   };
+
+  if (!currentUser) {
+    return (
+      <div
+        className={cn(
+          "flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#1F1F24]",
+          compact ? "p-0 border-b-0" : "px-4 py-4"
+        )}
+      >
+        <p className="text-sm text-zinc-400">
+          Logga in för att dela dina framsteg, projekt och idéer.
+        </p>
+        <button
+          type="button"
+          onClick={() => setAuthModalOpen(true)}
+          className="inline-flex shrink-0 items-center justify-center rounded-full bg-white px-4 py-2 text-xs font-semibold text-black transition hover:bg-zinc-200 cursor-pointer"
+        >
+          Logga in
+        </button>
+      </div>
+    );
+  }
 
   return (
     <form

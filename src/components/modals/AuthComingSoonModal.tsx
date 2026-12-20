@@ -2,36 +2,46 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
-import {
-  Check,
-  ChevronDown,
-  LogOut,
-  Mail,
-  RotateCcw,
-  Sparkles,
-  UserCheck,
-} from "lucide-react";
+import { useRouter } from "next/navigation";
+import { LogOut, Mail, Sparkles, UserCheck } from "lucide-react";
 import { usePlatform } from "@/context/PlatformContext";
 import { cn } from "@/lib/format";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import { Avatar } from "@/components/ui/Avatar";
-import { RolePill, VerifiedBadge } from "@/components/ui/Badges";
+import { VerifiedBadge } from "@/components/ui/Badges";
 import { Modal } from "@/components/ui/Modal";
 
 type AuthMode = "signin" | "signup";
 
+function translateAuthError(message: string): string {
+  const lower = message.toLowerCase();
+  if (lower.includes("invalid login credentials")) {
+    return "Fel e-postadress eller lösenord.";
+  }
+  if (lower.includes("user already registered")) {
+    return "Det finns redan ett konto med den e-postadressen.";
+  }
+  if (lower.includes("email not confirmed")) {
+    return "Bekräfta din e-post via länken i din inkorg innan du loggar in.";
+  }
+  if (lower.includes("rate limit")) {
+    return "För många försök just nu — vänta en minut och försök igen.";
+  }
+  if (lower.includes("password should be at least")) {
+    return "Lösenordet måste vara minst 6 tecken.";
+  }
+  return message;
+}
+
 export function AuthComingSoonModal() {
+  const router = useRouter();
   const {
-    state,
     currentUser,
-    isSupabaseMode,
     authEmail,
     isAuthenticated,
     signOut,
     isAuthModalOpen,
     setAuthModalOpen,
-    switchUser,
-    resetDemoData,
     showToast,
   } = usePlatform();
 
@@ -43,33 +53,6 @@ export function AuthComingSoonModal() {
   const [loading, setLoading] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [demoExpanded, setDemoExpanded] = useState(false);
-
-  const handleOAuth = async (provider: "google" | "apple") => {
-    setErrorMessage(null);
-    setStatusMessage(null);
-
-    const supabase = createSupabaseBrowserClient();
-    if (!supabase) {
-      showToast(
-        "Lägg in NEXT_PUBLIC_SUPABASE_URL & ANON_KEY i .env.local för riktig OAuth-inloggning."
-      );
-      return;
-    }
-
-    setLoading(true);
-    const { error } = await supabase.auth.signInWithOAuth({
-      provider,
-      options: {
-        redirectTo: `${window.location.origin}/auth/callback`,
-      },
-    });
-    setLoading(false);
-
-    if (error) {
-      setErrorMessage(error.message);
-    }
-  };
 
   const handleEmailSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -83,8 +66,8 @@ export function AuthComingSoonModal() {
 
     const supabase = createSupabaseBrowserClient();
     if (!supabase) {
-      showToast(
-        "Supabase är inte konfigurerat ännu — använd demoprofilerna nedan tills .env.local är ifylld."
+      setErrorMessage(
+        "Inloggningen är tillfälligt otillgänglig. Försök igen om en stund."
       );
       return;
     }
@@ -100,9 +83,9 @@ export function AuthComingSoonModal() {
       });
       setLoading(false);
       if (error) {
-        setErrorMessage(error.message);
+        setErrorMessage(translateAuthError(error.message));
       } else {
-        setStatusMessage("Magic link skickad! Kolla din inkorg.");
+        setStatusMessage("Magic link skickad! Öppna din inkorg och klicka på länken.");
       }
       return;
     }
@@ -120,7 +103,7 @@ export function AuthComingSoonModal() {
       });
       setLoading(false);
       if (error) {
-        setErrorMessage(error.message);
+        setErrorMessage(translateAuthError(error.message));
       } else {
         showToast("Välkommen tillbaka!");
         setAuthModalOpen(false);
@@ -141,15 +124,18 @@ export function AuthComingSoonModal() {
     setLoading(false);
 
     if (error) {
-      setErrorMessage(error.message);
+      setErrorMessage(translateAuthError(error.message));
       return;
     }
 
     if (data.session) {
-      showToast("Konto skapat!");
+      showToast("Konto skapat! Sätt din profil.");
       setAuthModalOpen(false);
+      router.push("/onboarding");
     } else {
-      setStatusMessage("Konto skapat! Bekräfta din e-post via länken vi skickat.");
+      setStatusMessage(
+        "Konto skapat! Bekräfta din e-post via länken vi precis skickade."
+      );
     }
   };
 
@@ -161,9 +147,13 @@ export function AuthComingSoonModal() {
       maxWidthClass="max-w-md"
     >
       <div className="space-y-4">
-        {isAuthenticated ? (
+        {isAuthenticated && currentUser ? (
           <div className="space-y-4">
-            <div className="flex items-center gap-3 border-b border-[#1F1F24] pb-4">
+            <Link
+              href={`/u/${currentUser.handle}`}
+              onClick={() => setAuthModalOpen(false)}
+              className="flex items-center gap-3 border-b border-[#1F1F24] pb-4 group"
+            >
               <Avatar
                 name={currentUser.name}
                 avatarTone={currentUser.avatarTone}
@@ -172,7 +162,7 @@ export function AuthComingSoonModal() {
               />
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-1.5">
-                  <p className="truncate text-sm font-semibold text-white">
+                  <p className="truncate text-sm font-semibold text-white group-hover:underline">
                     {currentUser.name}
                   </p>
                   {currentUser.verified && <VerifiedBadge />}
@@ -186,7 +176,7 @@ export function AuthComingSoonModal() {
                   </p>
                 )}
               </div>
-            </div>
+            </Link>
 
             <div className="flex flex-wrap gap-2">
               <Link
@@ -195,7 +185,7 @@ export function AuthComingSoonModal() {
                 className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-full border border-[#2E2E36] px-4 py-2 text-xs font-semibold text-white transition hover:bg-white/[0.06]"
               >
                 <UserCheck className="h-3.5 w-3.5" />
-                <span>Redigera profil / Onboarding</span>
+                <span>Redigera profil</span>
               </Link>
               <button
                 type="button"
@@ -249,38 +239,8 @@ export function AuthComingSoonModal() {
               </button>
             </div>
 
-            {/* OAuth Providers: Google & Apple */}
-            <div className="grid grid-cols-2 gap-2.5">
-              <button
-                type="button"
-                disabled={loading}
-                onClick={() => handleOAuth("google")}
-                className="inline-flex items-center justify-center gap-2 rounded-full border border-[#2E2E36] bg-black px-3 py-2 text-xs font-semibold text-white transition hover:bg-white/[0.06] cursor-pointer disabled:opacity-50"
-              >
-                <span className="font-bold">G</span>
-                <span>Google</span>
-              </button>
-              <button
-                type="button"
-                disabled={loading}
-                onClick={() => handleOAuth("apple")}
-                className="inline-flex items-center justify-center gap-2 rounded-full border border-[#2E2E36] bg-black px-3 py-2 text-xs font-semibold text-white transition hover:bg-white/[0.06] cursor-pointer disabled:opacity-50"
-              >
-                <span className="text-sm leading-none"></span>
-                <span>Apple</span>
-              </button>
-            </div>
-
-            <div className="relative flex items-center py-0.5">
-              <div className="flex-1 border-t border-[#1F1F24]" />
-              <span className="px-3 text-[11px] uppercase tracking-wider text-zinc-500">
-                eller med e-post
-              </span>
-              <div className="flex-1 border-t border-[#1F1F24]" />
-            </div>
-
             {/* Email Form */}
-            <form onSubmit={handleEmailSubmit} className="space-y-3">
+            <form onSubmit={handleEmailSubmit} className="space-y-3 pt-1">
               {mode === "signup" && (
                 <div>
                   <label className="mb-1 block text-xs font-medium text-zinc-300">
@@ -290,7 +250,7 @@ export function AuthComingSoonModal() {
                     type="text"
                     value={fullName}
                     onChange={(e) => setFullName(e.target.value)}
-                    placeholder="t.ex. Oliver Sjöberg"
+                    placeholder="Ditt namn"
                     className="w-full rounded-xl border border-[#24242B] bg-black px-3.5 py-2 text-sm text-white placeholder:text-zinc-600 focus:border-zinc-500 focus:outline-none"
                   />
                 </div>
@@ -305,7 +265,7 @@ export function AuthComingSoonModal() {
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="namn@bolag.se"
+                  placeholder="namn@exempel.se"
                   className="w-full rounded-xl border border-[#24242B] bg-black px-3.5 py-2 text-sm text-white placeholder:text-zinc-600 focus:border-zinc-500 focus:outline-none"
                 />
               </div>
@@ -334,7 +294,7 @@ export function AuthComingSoonModal() {
                 <p className="text-xs text-emerald-400">{statusMessage}</p>
               )}
 
-              <div className="flex items-center justify-between gap-2 pt-1">
+              <div className="flex items-center justify-between gap-2 pt-2">
                 {mode === "signin" ? (
                   <button
                     type="button"
@@ -376,96 +336,6 @@ export function AuthComingSoonModal() {
                 </button>
               </div>
             </form>
-
-            {/* Local Demo Switcher when Supabase isn't configured yet */}
-            {!isSupabaseMode && (
-              <div className="border-t border-[#1F1F24] pt-3">
-                <button
-                  type="button"
-                  onClick={() => setDemoExpanded((v) => !v)}
-                  className="flex w-full items-center justify-between text-xs font-medium text-zinc-400 transition hover:text-white cursor-pointer"
-                >
-                  <span>Demo-läge (lokal förhandsvisning utan .env)</span>
-                  <ChevronDown
-                    className={cn(
-                      "h-4 w-4 transition-transform",
-                      demoExpanded && "rotate-180"
-                    )}
-                  />
-                </button>
-
-                {demoExpanded && (
-                  <div className="mt-3 space-y-2.5">
-                    <div className="max-h-52 divide-y divide-[#16161B] overflow-y-auto pr-1 border-t border-[#1F1F24]">
-                      {state.users.map((user) => {
-                        const isCurrent = user.id === currentUser.id;
-                        return (
-                          <button
-                            key={user.id}
-                            type="button"
-                            onClick={() => {
-                              switchUser(user.id);
-                              setAuthModalOpen(false);
-                            }}
-                            className="flex w-full items-center justify-between gap-2 py-2.5 px-1 text-left transition hover:bg-white/[0.03] cursor-pointer"
-                          >
-                            <div className="flex items-center gap-2.5 min-w-0">
-                              <Avatar
-                                name={user.name}
-                                avatarTone={user.avatarTone}
-                                avatarUrl={user.avatarUrl}
-                                size="sm"
-                              />
-                              <div className="min-w-0">
-                                <div className="flex items-center gap-1.5">
-                                  <span className="truncate text-sm font-semibold text-white">
-                                    {user.name}
-                                  </span>
-                                  {user.verified && <VerifiedBadge />}
-                                </div>
-                                <div className="flex items-center gap-1.5">
-                                  <span className="text-xs text-zinc-500">
-                                    @{user.handle}
-                                  </span>
-                                  <RolePill role={user.role} />
-                                </div>
-                              </div>
-                            </div>
-                            {isCurrent && (
-                              <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-white text-black">
-                                <Check className="h-3 w-3 stroke-[3]" />
-                              </span>
-                            )}
-                          </button>
-                        );
-                      })}
-                    </div>
-
-                    <div className="flex items-center justify-between pt-1">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          resetDemoData();
-                          setAuthModalOpen(false);
-                        }}
-                        className="inline-flex items-center gap-1.5 text-xs text-zinc-400 transition hover:text-white cursor-pointer"
-                      >
-                        <RotateCcw className="h-3.5 w-3.5" />
-                        <span>Återställ demodata</span>
-                      </button>
-
-                      <Link
-                        href="/onboarding"
-                        onClick={() => setAuthModalOpen(false)}
-                        className="text-xs font-medium text-white hover:underline"
-                      >
-                        Testa onboarding →
-                      </Link>
-                    </div>
-                  </div>
-                )}
-              </div>
-            )}
           </>
         )}
       </div>

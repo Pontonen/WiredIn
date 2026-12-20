@@ -1,16 +1,16 @@
-import { SEED_STATE } from "@/data/seed";
+import { EMPTY_STATE } from "@/lib/emptyState";
 import type { PlatformState } from "@/types/domain";
 
-export const STORAGE_KEY = "wired_in_state_v1";
-export const STATE_VERSION = 1;
+export const STORAGE_KEY = "wired_in_state_v2";
+export const STATE_VERSION = 2;
 
 export function loadStateFromStorage(): PlatformState {
   if (typeof window === "undefined") {
-    return SEED_STATE;
+    return EMPTY_STATE;
   }
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return SEED_STATE;
+    if (!raw) return EMPTY_STATE;
     const parsed = JSON.parse(raw) as Partial<PlatformState>;
     if (
       !parsed ||
@@ -19,20 +19,20 @@ export function loadStateFromStorage(): PlatformState {
       !Array.isArray(parsed.projects) ||
       !Array.isArray(parsed.posts)
     ) {
-      return SEED_STATE;
+      return EMPTY_STATE;
     }
     return {
-      ...SEED_STATE,
+      ...EMPTY_STATE,
       ...parsed,
       directMessages: Array.isArray(parsed.directMessages)
         ? parsed.directMessages
-        : SEED_STATE.directMessages,
+        : [],
       proHelpRequests: Array.isArray(parsed.proHelpRequests)
         ? parsed.proHelpRequests
-        : SEED_STATE.proHelpRequests,
+        : [],
     };
   } catch {
-    return SEED_STATE;
+    return EMPTY_STATE;
   }
 }
 
@@ -53,5 +53,5 @@ export function resetStorageState(): PlatformState {
       // Ignore
     }
   }
-  return SEED_STATE;
+  return EMPTY_STATE;
 }

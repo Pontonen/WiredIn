@@ -43,7 +43,8 @@ const BANNERS: { id: BannerPreset; label: string }[] = [
 
 export function CreateProjectView() {
   const router = useRouter();
-  const { currentUser, createProject, showToast } = usePlatform();
+  const { currentUser, isLoading, createProject, setAuthModalOpen, showToast } =
+    usePlatform();
 
   const [name, setName] = useState("");
   const [logoUrl, setLogoUrl] = useState<string | undefined>(undefined);
@@ -119,12 +120,13 @@ export function CreateProjectView() {
       shareLaunchPost,
     });
 
+    if (!created) return;
     router.push(`/projekt/${created.slug}`);
   };
 
   const handleLogoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (!file) return;
+    if (!file || !currentUser) return;
     setUploadingLogo(true);
     try {
       const url = await uploadMediaFile("project-media", file, currentUser.id);
@@ -136,6 +138,27 @@ export function CreateProjectView() {
       setUploadingLogo(false);
     }
   };
+
+  if (!isLoading && !currentUser) {
+    return (
+      <div className="px-6 py-24 text-center space-y-3">
+        <h1 className="font-display text-3xl font-black uppercase text-white">
+          Logga in för att skapa projekt
+        </h1>
+        <p className="text-sm text-zinc-400">
+          Skapa ett konto eller logga in för att lägga upp ditt företag eller
+          projekt på wired.in.
+        </p>
+        <button
+          type="button"
+          onClick={() => setAuthModalOpen(true)}
+          className="mt-2 inline-flex items-center rounded-full bg-white px-5 py-2 text-xs font-semibold text-black hover:bg-zinc-200 cursor-pointer"
+        >
+          Logga in / Skapa konto
+        </button>
+      </div>
+    );
+  }
 
   const previewName = name.trim() || "Ditt Projekt";
   const previewTagline =
@@ -181,7 +204,7 @@ export function CreateProjectView() {
                   type="text"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  placeholder="t.ex. FormRestore"
+                  placeholder="t.ex. ditt bolag eller din app"
                   className="w-full rounded-xl border border-[#24242B] bg-black px-3.5 py-2.5 text-sm text-white placeholder:text-zinc-600 focus:border-zinc-500 focus:outline-none"
                 />
               </div>
@@ -351,9 +374,14 @@ export function CreateProjectView() {
 
           {/* Numbers & Visuals */}
           <div className="border-b border-[#1F1F24] pb-6 space-y-4">
-            <h2 className="font-display text-lg font-extrabold uppercase text-white">
-              3. Siffror, Milstolpe & Stil
-            </h2>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="font-display text-lg font-extrabold uppercase text-white">
+                3. Siffror, Milstolpe & Stil
+              </h2>
+              <span className="rounded-full border border-[#24242B] px-2.5 py-0.5 text-[10px] font-medium uppercase tracking-wider text-zinc-400">
+                Intäktsverifiering (Stripe/Shopify) · Kommer snart
+              </span>
+            </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div>

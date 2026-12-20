@@ -17,19 +17,15 @@ const HELP_TOPICS = [
 ] as const;
 
 const QR_DATA_MODULES: Array<[number, number]> = [
-  // Timing patterns
   [8, 6], [10, 6], [12, 6],
   [6, 8], [6, 10], [6, 12],
-  // Top strip between finders
   [9, 0], [11, 0], [8, 1], [10, 1], [12, 1], [9, 2], [11, 2],
   [8, 3], [12, 3], [10, 4], [11, 4], [9, 5], [12, 5],
-  // Left strip below top-left finder
   [0, 8], [2, 8], [4, 8], [5, 8],
   [1, 9], [3, 9], [4, 9],
   [0, 10], [2, 10], [5, 10],
   [1, 11], [2, 11], [4, 11],
   [0, 12], [3, 12], [5, 12],
-  // Center & right body modules
   [8, 8], [9, 8], [11, 8], [13, 8], [15, 8], [17, 8], [19, 8], [20, 8],
   [9, 9], [10, 9], [12, 9], [14, 9], [16, 9], [18, 9], [20, 9],
   [8, 10], [11, 10], [13, 10], [15, 10], [17, 10], [19, 10],
@@ -37,7 +33,6 @@ const QR_DATA_MODULES: Array<[number, number]> = [
   [8, 12], [10, 12], [11, 12], [13, 12], [16, 12], [19, 12],
   [9, 13], [12, 13], [14, 13], [15, 13], [17, 13], [20, 13],
   [8, 14], [10, 14], [11, 14], [13, 14], [16, 14], [18, 14], [19, 14],
-  // Bottom strip beside bottom-left finder
   [8, 15], [9, 15], [12, 15], [14, 15], [15, 15], [17, 15], [20, 15],
   [9, 16], [11, 16], [13, 16], [16, 16], [18, 16], [19, 16],
   [8, 17], [10, 17], [12, 17], [14, 17], [15, 17], [17, 17], [20, 17],
@@ -56,19 +51,19 @@ function FinderPattern({ x, y }: { x: number; y: number }) {
   );
 }
 
-function AppQrCode({ className }: { className?: string }) {
+function AppQrPlaceholder({ className }: { className?: string }) {
   return (
     <div
       className={cn(
-        "rounded-md bg-white p-1.5 shadow-sm ring-1 ring-white/10",
+        "relative rounded-md bg-white/90 p-1.5 shadow-sm ring-1 ring-white/10 overflow-hidden",
         className
       )}
-      aria-label="QR-kod för wired.in iOS-app"
+      aria-label="iOS-app QR-kod kommer snart"
     >
       <svg
         viewBox="0 0 21 21"
         shapeRendering="crispEdges"
-        className="h-full w-full"
+        className="h-full w-full opacity-25"
         role="img"
         aria-hidden="true"
       >
@@ -87,20 +82,26 @@ function AppQrCode({ className }: { className?: string }) {
           />
         ))}
       </svg>
+      <span className="absolute inset-0 flex items-center justify-center px-1 text-center text-[9px] font-black uppercase leading-tight tracking-wider text-black">
+        Kommer
+        <br />
+        snart
+      </span>
     </div>
   );
 }
 
 export function RightSidebar() {
-  const { state, submitProHelpRequest } = usePlatform();
+  const { state, currentUser, submitProHelpRequest } = usePlatform();
   const [proModalOpen, setProModalOpen] = useState(false);
   const [helpTopic, setHelpTopic] = useState<string>(HELP_TOPICS[0]);
   const [helpMessage, setHelpMessage] = useState("");
 
-  const featuredProjects = useMemo(
-    () => state.projects.filter((p) => p.featured).slice(0, 4),
-    [state.projects]
-  );
+  const featuredProjects = useMemo(() => {
+    const featured = state.projects.filter((p) => p.featured);
+    if (featured.length > 0) return featured.slice(0, 4);
+    return state.projects.slice(0, 4);
+  }, [state.projects]);
 
   function handleProHelpSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -120,46 +121,52 @@ export function RightSidebar() {
           <Sparkles className="h-3.5 w-3.5 text-zinc-500" />
         </div>
 
-        <div className="divide-y divide-[#16161B]">
-          {featuredProjects.map((project) => (
-            <Link
-              key={project.id}
-              href={`/projekt/${project.slug}`}
-              className="block py-3.5 transition hover:bg-white/[0.02] -mx-2 px-2 rounded-lg"
-            >
-              <div className="flex items-start gap-2.5 min-w-0">
-                <ProjectLogo
-                  name={project.name}
-                  glyph={project.logoGlyph}
-                  logoUrl={project.logoUrl}
-                  size="sm"
-                  className="mt-0.5"
-                />
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-1.5">
-                    <span className="truncate text-sm font-semibold text-white">
-                      {project.name}
-                    </span>
-                    {project.verifiedRevenue && (
-                      <VerifiedBadge className="h-3.5 w-3.5" />
-                    )}
-                  </div>
-                  <p className="line-clamp-1 text-xs text-zinc-400">
-                    {project.tagline}
-                  </p>
-                  <div className="mt-1.5 flex items-center gap-2">
-                    <span className="font-mono-tabular text-xs font-semibold text-white">
-                      {project.revenueLabel}
-                    </span>
-                    {project.revenueDelta && (
-                      <MetricDelta delta={project.revenueDelta} />
-                    )}
+        {featuredProjects.length === 0 ? (
+          <p className="py-5 text-xs leading-relaxed text-zinc-500">
+            Inga projekt ännu — bli först att lägga upp ditt.
+          </p>
+        ) : (
+          <div className="divide-y divide-[#16161B]">
+            {featuredProjects.map((project) => (
+              <Link
+                key={project.id}
+                href={`/projekt/${project.slug}`}
+                className="block py-3.5 transition hover:bg-white/[0.02] -mx-2 px-2 rounded-lg"
+              >
+                <div className="flex items-start gap-2.5 min-w-0">
+                  <ProjectLogo
+                    name={project.name}
+                    glyph={project.logoGlyph}
+                    logoUrl={project.logoUrl}
+                    size="sm"
+                    className="mt-0.5"
+                  />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-1.5">
+                      <span className="truncate text-sm font-semibold text-white">
+                        {project.name}
+                      </span>
+                      {project.verifiedRevenue && (
+                        <VerifiedBadge className="h-3.5 w-3.5" />
+                      )}
+                    </div>
+                    <p className="line-clamp-1 text-xs text-zinc-400">
+                      {project.tagline}
+                    </p>
+                    <div className="mt-1.5 flex items-center gap-2">
+                      <span className="font-mono-tabular text-xs font-semibold text-white">
+                        {project.revenueLabel}
+                      </span>
+                      {project.revenueDelta && (
+                        <MetricDelta delta={project.revenueDelta} />
+                      )}
+                    </div>
                   </div>
                 </div>
-              </div>
-            </Link>
-          ))}
-        </div>
+              </Link>
+            ))}
+          </div>
+        )}
 
         <Link
           href="/projekt"
@@ -206,27 +213,21 @@ export function RightSidebar() {
         </button>
       </section>
 
-      {/* Section 4: Download App (QR Code) CTA */}
+      {/* Section 4: Download App (Coming Soon) */}
       <section className="border-t border-[#1F1F24] pt-5">
         <div className="flex items-start gap-3.5">
-          <AppQrCode className="h-[76px] w-[76px] shrink-0" />
+          <AppQrPlaceholder className="h-[76px] w-[76px] shrink-0" />
           <div className="min-w-0 flex-1">
             <p className="text-[10px] font-semibold uppercase tracking-widest text-zinc-500">
-              iOS-APP · WIRED.IN
+              iOS-APP · KOMMER SNART
             </p>
             <p className="font-display mt-0.5 text-lg font-extrabold tracking-tight uppercase leading-tight text-white">
               Ladda ned appen
             </p>
             <p className="mt-1 text-xs leading-relaxed text-zinc-400">
-              Skanna QR-koden för att ta med flödet, milstolpar och DM i fickan.
+              iOS-appen för wired.in är under utveckling. Snart får du flödet,
+              milstolpar och DM i fickan.
             </p>
-            <Link
-              href="/meddelanden"
-              className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-zinc-300 transition hover:text-white"
-            >
-              <span>Öppna meddelanden</span>
-              <ArrowRight className="h-3 w-3" />
-            </Link>
           </div>
         </div>
       </section>
@@ -239,13 +240,17 @@ export function RightSidebar() {
         <Link href="/integritet" className="hover:text-zinc-300 transition">
           Integritet
         </Link>
-        <span>·</span>
-        <Link
-          href="/admin/forfragningar"
-          className="hover:text-zinc-300 transition"
-        >
-          Förfrågningar
-        </Link>
+        {currentUser?.isAdmin && (
+          <>
+            <span>·</span>
+            <Link
+              href="/admin/forfragningar"
+              className="hover:text-zinc-300 transition"
+            >
+              Förfrågningar
+            </Link>
+          </>
+        )}
         <span>·</span>
         <span>wired.in © 2026</span>
       </footer>

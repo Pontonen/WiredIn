@@ -65,9 +65,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     },
     {
       label: "Profil",
-      href: `/u/${currentUser.handle}`,
+      href: currentUser ? `/u/${currentUser.handle}` : "#login",
       icon: UserIcon,
-      active: pathname === `/u/${currentUser.handle}`,
+      active: Boolean(currentUser && pathname === `/u/${currentUser.handle}`),
+      requiresAuth: true,
     },
   ];
 
@@ -94,18 +95,29 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <Feather className="h-3.5 w-3.5" />
             <span>Inlägg</span>
           </button>
-          <button
-            type="button"
-            onClick={() => setAuthModalOpen(true)}
-            aria-label="Konto"
-          >
-            <Avatar
-              name={currentUser.name}
-              avatarTone={currentUser.avatarTone}
-              avatarUrl={currentUser.avatarUrl}
-              size="sm"
-            />
-          </button>
+          {currentUser ? (
+            <button
+              type="button"
+              onClick={() => setAuthModalOpen(true)}
+              aria-label="Konto"
+              className="cursor-pointer"
+            >
+              <Avatar
+                name={currentUser.name}
+                avatarTone={currentUser.avatarTone}
+                avatarUrl={currentUser.avatarUrl}
+                size="sm"
+              />
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setAuthModalOpen(true)}
+              className="rounded-full border border-[#2E2E36] px-3 py-1.5 text-xs font-semibold text-white cursor-pointer"
+            >
+              Logga in
+            </button>
+          )}
         </div>
       </header>
 
@@ -132,15 +144,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       >
         {mobileTabs.map((tab) => {
           const Icon = tab.icon;
-          return (
-            <Link
-              key={tab.href}
-              href={tab.href}
-              className={cn(
-                "relative flex flex-col items-center gap-0.5 px-3 py-1 text-[10px]",
-                tab.active ? "text-white font-semibold" : "text-zinc-500"
-              )}
-            >
+          const classes = cn(
+            "relative flex flex-col items-center gap-0.5 px-3 py-1 text-[10px] cursor-pointer",
+            tab.active ? "text-white font-semibold" : "text-zinc-500"
+          );
+          const inner = (
+            <>
               <span className="relative">
                 <Icon className="h-5 w-5" />
                 {tab.badge !== undefined && (
@@ -150,6 +159,25 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 )}
               </span>
               <span>{tab.label}</span>
+            </>
+          );
+
+          if ("requiresAuth" in tab && tab.requiresAuth && !currentUser) {
+            return (
+              <button
+                key={tab.label}
+                type="button"
+                onClick={() => setAuthModalOpen(true)}
+                className={classes}
+              >
+                {inner}
+              </button>
+            );
+          }
+
+          return (
+            <Link key={tab.href} href={tab.href} className={classes}>
+              {inner}
             </Link>
           );
         })}

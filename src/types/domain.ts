@@ -32,6 +32,8 @@ export interface User {
   avatarTone: string;
   avatarUrl?: string;
   verified: boolean;
+  isAdmin?: boolean;
+  onboarded?: boolean;
   joinedAt: string;
   followingUserIds: string[];
   followerBaseCount: number;
@@ -180,7 +182,7 @@ export interface ProHelpRequest {
 
 export interface PlatformState {
   version: number;
-  currentUserId: string;
+  currentUserId: string | null;
   users: User[];
   projects: Project[];
   posts: Post[];

@@ -65,6 +65,7 @@ export function ProjectDetailView({ slug }: { slug: string }) {
   const {
     state,
     currentUser,
+    isLoading,
     getProjectBySlug,
     getUserById,
     toggleFollowProject,
@@ -75,6 +76,7 @@ export function ProjectDetailView({ slug }: { slug: string }) {
     toggleLikeProjectComment,
     toggleFollowUser,
     updateProject,
+    setAuthModalOpen,
     showToast,
   } = usePlatform();
 
@@ -132,6 +134,14 @@ export function ProjectDetailView({ slug }: { slug: string }) {
     );
   }, [state.projectComments, project, commentSort]);
 
+  if (!project && isLoading) {
+    return (
+      <div className="px-6 py-20 text-center text-sm text-zinc-500">
+        Laddar projekt...
+      </div>
+    );
+  }
+
   if (!project) {
     return (
       <div className="px-6 py-20 text-center space-y-3">
@@ -152,11 +162,15 @@ export function ProjectDetailView({ slug }: { slug: string }) {
     );
   }
 
-  const isFounder = project.founderIds.some(
-    (f) => f.userId === currentUser.id
+  const isFounder = Boolean(
+    currentUser && project.founderIds.some((f) => f.userId === currentUser.id)
   );
-  const isFollowing = project.followedByIds.includes(currentUser.id);
-  const isUpvoted = project.upvotedByIds.includes(currentUser.id);
+  const isFollowing = Boolean(
+    currentUser && project.followedByIds.includes(currentUser.id)
+  );
+  const isUpvoted = Boolean(
+    currentUser && project.upvotedByIds.includes(currentUser.id)
+  );
   const followerCount =
     project.followerBaseCount + project.followedByIds.length;
   const upvoteCount = project.upvoteBaseCount + project.upvotedByIds.length;
@@ -258,35 +272,50 @@ export function ProjectDetailView({ slug }: { slug: string }) {
         </div>
       </div>
 
-      <form
-        onSubmit={handleCommentSubmit}
-        className="flex items-start gap-3 border-y border-[#1F1F24] py-3.5"
-      >
-        <Avatar
-          name={currentUser.name}
-          avatarTone={currentUser.avatarTone}
-          avatarUrl={currentUser.avatarUrl}
-          size="sm"
-        />
-        <div className="flex-1 space-y-2.5">
-          <textarea
-            rows={2}
-            value={commentText}
-            onChange={(e) => setCommentText(e.target.value)}
-            placeholder={`Lämna feedback eller ställ en fråga till ${project.name}...`}
-            className="w-full resize-none bg-transparent text-sm text-white placeholder:text-zinc-500 focus:outline-none"
+      {currentUser ? (
+        <form
+          onSubmit={handleCommentSubmit}
+          className="flex items-start gap-3 border-y border-[#1F1F24] py-3.5"
+        >
+          <Avatar
+            name={currentUser.name}
+            avatarTone={currentUser.avatarTone}
+            avatarUrl={currentUser.avatarUrl}
+            size="sm"
           />
-          <div className="flex justify-end">
-            <button
-              type="submit"
-              disabled={!commentText.trim()}
-              className="rounded-full bg-white px-4 py-1.5 text-xs font-semibold text-black hover:bg-zinc-200 disabled:opacity-40 cursor-pointer"
-            >
-              Kommentera
-            </button>
+          <div className="flex-1 space-y-2.5">
+            <textarea
+              rows={2}
+              value={commentText}
+              onChange={(e) => setCommentText(e.target.value)}
+              placeholder={`Lämna feedback eller ställ en fråga till ${project.name}...`}
+              className="w-full resize-none bg-transparent text-sm text-white placeholder:text-zinc-500 focus:outline-none"
+            />
+            <div className="flex justify-end">
+              <button
+                type="submit"
+                disabled={!commentText.trim()}
+                className="rounded-full bg-white px-4 py-1.5 text-xs font-semibold text-black hover:bg-zinc-200 disabled:opacity-40 cursor-pointer"
+              >
+                Kommentera
+              </button>
+            </div>
           </div>
+        </form>
+      ) : (
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-y border-[#1F1F24] py-4">
+          <p className="text-sm text-zinc-400">
+            Logga in för att lämna feedback eller ställa frågor till {project.name}.
+          </p>
+          <button
+            type="button"
+            onClick={() => setAuthModalOpen(true)}
+            className="inline-flex shrink-0 items-center justify-center rounded-full bg-white px-4 py-2 text-xs font-semibold text-black hover:bg-zinc-200 cursor-pointer"
+          >
+            Logga in
+          </button>
         </div>
-      </form>
+      )}
 
       <div className="divide-y divide-[#1A1A1F]">
         {comments.length === 0 ? (
@@ -297,10 +326,12 @@ export function ProjectDetailView({ slug }: { slug: string }) {
           comments.map((comment) => {
             const author = getUserById(comment.authorId);
             if (!author) return null;
-            const liked = comment.likedByIds.includes(currentUser.id);
+            const liked = Boolean(
+              currentUser && comment.likedByIds.includes(currentUser.id)
+            );
             const likeCount =
               comment.likeBaseCount + comment.likedByIds.length;
-            const isOwn = author.id === currentUser.id;
+            const isOwn = Boolean(currentUser && author.id === currentUser.id);
 
             return (
               <div key={comment.id} className="py-4">
@@ -699,9 +730,9 @@ export function ProjectDetailView({ slug }: { slug: string }) {
               {project.founderIds.map((entry) => {
                 const member = getUserById(entry.userId);
                 if (!member) return null;
-                const isSelf = member.id === currentUser.id;
-                const followingUser = currentUser.followingUserIds.includes(
-                  member.id
+                const isSelf = Boolean(currentUser && member.id === currentUser.id);
+                const followingUser = Boolean(
+                  currentUser && currentUser.followingUserIds.includes(member.id)
                 );
 
                 return (

@@ -38,6 +38,7 @@ export function UserProfileView({ handle }: { handle: string }) {
   const {
     state,
     currentUser,
+    isLoading,
     getUserByHandle,
     toggleFollowUser,
     updateCurrentUser,
@@ -80,6 +81,14 @@ export function UserProfileView({ handle }: { handle: string }) {
     return state.posts.filter((p) => p.bookmarkedByIds.includes(user.id));
   }, [state.posts, user]);
 
+  if (!user && isLoading) {
+    return (
+      <div className="px-6 py-20 text-center text-sm text-zinc-500">
+        Laddar profil...
+      </div>
+    );
+  }
+
   if (!user) {
     return (
       <div className="px-6 py-20 text-center space-y-3">
@@ -100,8 +109,10 @@ export function UserProfileView({ handle }: { handle: string }) {
     );
   }
 
-  const isOwnProfile = user.id === currentUser.id;
-  const isFollowing = currentUser.followingUserIds.includes(user.id);
+  const isOwnProfile = Boolean(currentUser && user.id === currentUser.id);
+  const isFollowing = Boolean(
+    currentUser && currentUser.followingUserIds.includes(user.id)
+  );
   const followerCount =
     user.followerBaseCount +
     state.users.filter((u) => u.followingUserIds.includes(user.id)).length;
@@ -120,7 +131,7 @@ export function UserProfileView({ handle }: { handle: string }) {
 
   const handleAvatarUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (!file) return;
+    if (!file || !currentUser) return;
     setUploadingAvatar(true);
     try {
       const url = await uploadMediaFile("avatars", file, currentUser.id);

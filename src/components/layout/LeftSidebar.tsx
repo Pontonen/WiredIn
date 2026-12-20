@@ -64,9 +64,10 @@ export function LeftSidebar() {
     },
     {
       label: "Profil",
-      href: `/u/${currentUser.handle}`,
+      href: currentUser ? `/u/${currentUser.handle}` : "#login",
       icon: UserIcon,
-      active: pathname === `/u/${currentUser.handle}`,
+      active: Boolean(currentUser && pathname === `/u/${currentUser.handle}`),
+      requiresAuth: true,
     },
   ];
 
@@ -85,17 +86,14 @@ export function LeftSidebar() {
         <nav aria-label="Huvudmeny" className="space-y-1">
           {navItems.map((item) => {
             const Icon = item.icon;
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                className={cn(
-                  "group flex items-center justify-center xl:justify-between rounded-full px-3 py-2.5 transition-colors",
-                  item.active
-                    ? "bg-white/[0.08] text-white font-semibold"
-                    : "text-zinc-400 hover:bg-white/[0.05] hover:text-white"
-                )}
-              >
+            const classes = cn(
+              "group flex w-full items-center justify-center xl:justify-between rounded-full px-3 py-2.5 transition-colors cursor-pointer",
+              item.active
+                ? "bg-white/[0.08] text-white font-semibold"
+                : "text-zinc-400 hover:bg-white/[0.05] hover:text-white"
+            );
+            const inner = (
+              <>
                 <span className="flex items-center gap-3.5">
                   <span className="relative">
                     <Icon
@@ -120,6 +118,25 @@ export function LeftSidebar() {
                     {item.badge}
                   </span>
                 )}
+              </>
+            );
+
+            if ("requiresAuth" in item && item.requiresAuth && !currentUser) {
+              return (
+                <button
+                  key={item.label}
+                  type="button"
+                  onClick={() => setAuthModalOpen(true)}
+                  className={classes}
+                >
+                  {inner}
+                </button>
+              );
+            }
+
+            return (
+              <Link key={item.href} href={item.href} className={classes}>
+                {inner}
               </Link>
             );
           })}
@@ -137,32 +154,43 @@ export function LeftSidebar() {
         </div>
       </div>
 
-      <button
-        type="button"
-        onClick={() => setAuthModalOpen(true)}
-        className="flex w-full items-center justify-center xl:justify-between gap-2.5 rounded-full p-2 text-left transition hover:bg-white/[0.05] cursor-pointer"
-      >
-        <div className="flex items-center gap-2.5 min-w-0">
-          <Avatar
-            name={currentUser.name}
-            avatarTone={currentUser.avatarTone}
-            avatarUrl={currentUser.avatarUrl}
-            size="md"
-          />
-          <div className="hidden xl:block min-w-0">
-            <div className="flex items-center gap-1">
-              <span className="truncate text-sm font-semibold text-white">
-                {currentUser.name}
-              </span>
-              {currentUser.verified && <VerifiedBadge />}
+      {currentUser ? (
+        <button
+          type="button"
+          onClick={() => setAuthModalOpen(true)}
+          className="flex w-full items-center justify-center xl:justify-between gap-2.5 rounded-full p-2 text-left transition hover:bg-white/[0.05] cursor-pointer"
+        >
+          <div className="flex items-center gap-2.5 min-w-0">
+            <Avatar
+              name={currentUser.name}
+              avatarTone={currentUser.avatarTone}
+              avatarUrl={currentUser.avatarUrl}
+              size="md"
+            />
+            <div className="hidden xl:block min-w-0">
+              <div className="flex items-center gap-1">
+                <span className="truncate text-sm font-semibold text-white">
+                  {currentUser.name}
+                </span>
+                {currentUser.verified && <VerifiedBadge />}
+              </div>
+              <p className="truncate text-xs text-zinc-500">
+                @{currentUser.handle}
+              </p>
             </div>
-            <p className="truncate text-xs text-zinc-500">
-              @{currentUser.handle}
-            </p>
           </div>
-        </div>
-        <ChevronUp className="hidden xl:block h-4 w-4 shrink-0 text-zinc-500" />
-      </button>
+          <ChevronUp className="hidden xl:block h-4 w-4 shrink-0 text-zinc-500" />
+        </button>
+      ) : (
+        <button
+          type="button"
+          onClick={() => setAuthModalOpen(true)}
+          className="flex w-full items-center justify-center gap-2 rounded-full border border-[#2E2E36] px-3 py-2.5 text-xs font-semibold text-white transition hover:bg-white/[0.06] cursor-pointer"
+        >
+          <UserIcon className="h-4 w-4 xl:hidden" />
+          <span className="hidden xl:inline">Logga in / Skapa konto</span>
+        </button>
+      )}
     </aside>
   );
 }

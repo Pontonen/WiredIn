@@ -1,8 +1,10 @@
 import type { MetadataRoute } from "next";
-import { SEED_STATE } from "@/data/seed";
-import { getSiteUrl } from "@/lib/supabase/config";
+import { getSiteUrl, isSupabaseConfigured } from "@/lib/supabase/config";
+import { createSupabaseServerClient } from "@/lib/supabase/server";
 
-export default function sitemap(): MetadataRoute.Sitemap {
+export const dynamic = "force-dynamic";
+
+export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const siteUrl = getSiteUrl();
   const now = new Date();
 
@@ -10,7 +12,6 @@ export default function sitemap(): MetadataRoute.Sitemap {
     "",
     "/utforska",
     "/projekt",
-    "/projekt/ny",
     "/villkor",
     "/integritet",
   ].map((route) => ({
@@ -20,21 +21,39 @@ export default function sitemap(): MetadataRoute.Sitemap {
     priority: route === "" ? 1 : 0.7,
   }));
 
-  const projectRoutes: MetadataRoute.Sitemap = SEED_STATE.projects.map(
-    (project) => ({
-      url: `${siteUrl}/projekt/${project.slug}`,
-      lastModified: now,
-      changeFrequency: "daily",
-      priority: 0.8,
-    })
-  );
+  if (!isSupabaseConfigured()) {
+    return staticRoutes;
+  }
 
-  const profileRoutes: MetadataRoute.Sitemap = SEED_STATE.users.map((user) => ({
-    url: `${siteUrl}/u/${user.handle}`,
-    lastModified: now,
-    changeFrequency: "weekly",
-    priority: 0.6,
-  }));
+  try {
+    const supabase = await createSupabaseServerClient();
+    if (!supabase) return staticRoutes;
 
-  return [...staticRoutes, ...projectRoutes, ...profileRoutes];
+    const [projectsRes, profilesRes] = await Promise.all([
+      supabase.from("projects").select("slug, created_at"),
+      supabase.from("profiles").select("handle, created_at"),
+    ]);
+
+    const projectRoutes: MetadataRoute.Sitemap = (projectsRes.data ?? []).map(
+      (project: { slug: string; created_at?: string }) => ({
+        url: `${siteUrl}/projekt/${project.slug}`,
+        lastModified: project.created_at ? new Date(project.created_at) : now,
+        changeFrequency: "daily",
+        priority: 0.8,
+      })
+    );
+
+    const profileRoutes: MetadataRoute.Sitemap = (profilesRes.data ?? []).map(
+      (user: { handle: string; created_at?: string }) => ({
+        url: `${siteUrl}/u/${user.handle}`,
+        lastModified: user.created_at ? new Date(user.created_at) : now,
+        changeFrequency: "weekly",
+        priority: 0.6,
+      })
+    );
+
+    return [...staticRoutes, ...projectRoutes, ...profileRoutes];
+  } catch {
+    return staticRoutes;
+  }
 }

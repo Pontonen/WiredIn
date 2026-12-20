@@ -41,7 +41,7 @@ export function ExploreView() {
   const searchParams = useSearchParams();
   const initialQ = searchParams.get("q") ?? "";
 
-  const { state, currentUser, toggleFollowUser } = usePlatform();
+  const { state, currentUser, isLoading, toggleFollowUser } = usePlatform();
   const [query, setQuery] = useState(initialQ);
   const [tab, setTab] = useState<ExploreTab>("all");
   const [roleFilter, setRoleFilter] = useState<"Alla" | UserRole>("Alla");
@@ -97,7 +97,7 @@ export function ExploreView() {
             type="search"
             value={query}
             onChange={(e) => updateQuery(e.target.value)}
-            placeholder="Sök på personer, projekt (t.ex. FormRestore), stad eller #tagg..."
+            placeholder="Sök på personer, projekt, stad eller #tagg..."
             className="w-full bg-transparent text-sm text-white placeholder:text-zinc-500 focus:outline-none"
           />
           {query && (
@@ -192,14 +192,27 @@ export function ExploreView() {
         </div>
       )}
 
-      {hasQuery && totalMatches === 0 ? (
+      {isLoading ? (
+        <div className="border-t border-[#1F1F24] py-16 text-center text-sm text-zinc-500">
+          Laddar nätverket...
+        </div>
+      ) : hasQuery && totalMatches === 0 ? (
         <div className="border-t border-[#1F1F24] py-16 text-center space-y-2">
           <p className="font-display text-2xl font-bold uppercase text-white">
             Inga träffar för &ldquo;{query}&rdquo;
           </p>
           <p className="text-sm text-zinc-400">
-            Testa att söka efter FormRestore, PulseTrack, AI, Stockholm eller
-            någon av grundarna.
+            Testa ett annat sökord, en stad eller ett taggfilter.
+          </p>
+        </div>
+      ) : totalMatches === 0 ? (
+        <div className="border-t border-[#1F1F24] py-16 text-center space-y-2">
+          <p className="font-display text-2xl font-bold uppercase text-white">
+            Nätverket växer fram just nu
+          </p>
+          <p className="text-sm text-zinc-400">
+            Inga projekt eller medlemmar matchar ännu. Skapa konto och bli en av
+            de första på wired.in!
           </p>
         </div>
       ) : (
@@ -238,9 +251,9 @@ export function ExploreView() {
               </h2>
               <div className="divide-y divide-[#1A1A1F] border-t border-[#1F1F24]">
                 {results.users.map((person) => {
-                  const isSelf = person.id === currentUser.id;
-                  const following = currentUser.followingUserIds.includes(
-                    person.id
+                  const isSelf = Boolean(currentUser && person.id === currentUser.id);
+                  const following = Boolean(
+                    currentUser && currentUser.followingUserIds.includes(person.id)
                   );
                   return (
                     <div
