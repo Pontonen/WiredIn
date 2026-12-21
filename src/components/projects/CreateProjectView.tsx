@@ -374,14 +374,9 @@ export function CreateProjectView() {
 
           {/* Numbers & Visuals */}
           <div className="border-b border-[#1F1F24] pb-6 space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="font-display text-lg font-extrabold uppercase text-white">
-                3. Siffror, Milstolpe & Stil
-              </h2>
-              <span className="rounded-full border border-[#24242B] px-2.5 py-0.5 text-[10px] font-medium uppercase tracking-wider text-zinc-400">
-                Intäktsverifiering (Stripe/Shopify) · Kommer snart
-              </span>
-            </div>
+            <h2 className="font-display text-lg font-extrabold uppercase text-white">
+              3. Siffror, Milstolpe & Stil
+            </h2>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div>
