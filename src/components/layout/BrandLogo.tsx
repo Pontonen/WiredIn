@@ -126,7 +126,8 @@ export function BrandLogo({
 
       {!compact && (
         <span className="font-display text-2xl font-black tracking-[-0.03em] uppercase leading-none text-white">
-          WIRED<span className="text-zinc-500">.IN</span>
+          <span className="brand-wordmark-wired">WIRED</span>
+          <span className="text-zinc-500">.IN</span>
         </span>
       )}
     </Link>

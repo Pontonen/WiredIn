@@ -180,3 +180,7 @@ html[data-theme-lab="active"] .bg-white.h-\[2\.5px\]:not([data-theme-lab-panel])
 html[data-theme-lab="active"] .bg-emerald-500:not([data-theme-lab-panel]):not([data-theme-lab-panel] *) {
   background-color: var(--tl-accent) !important;
 }
+
+html[data-theme-lab="active"] .brand-wordmark-wired:not([data-theme-lab-panel]):not([data-theme-lab-panel] *) {
+  color: var(--tl-accent) !important;
+}
