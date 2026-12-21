@@ -36,6 +36,7 @@ const PRESETS: ThemePreset[] = [
   { name: "Editorial Crimson", baseMode: "light", accent: "#DC2626", dominance: 40 },
   { name: "Forest Light", baseMode: "light", accent: "#059669", dominance: 40 },
   { name: "Ultraviolet AI", baseMode: "dark", accent: "#A855F7", dominance: 45 },
+  { name: "Nordic Cyan", baseMode: "light", accent: "#38CBF0", dominance: 60 },
 ];
 
 interface ThemeLabState {
