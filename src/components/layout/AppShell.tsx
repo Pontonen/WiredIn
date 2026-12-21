@@ -23,6 +23,7 @@ import { NewsModal } from "@/components/modals/NewsModal";
 import { BrandLogo } from "./BrandLogo";
 import { LeftSidebar } from "./LeftSidebar";
 import { RightSidebar } from "./RightSidebar";
+import { ThemeLab } from "./ThemeLab";
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -189,6 +190,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <NewsModal />
       <AuthComingSoonModal />
       <Toast />
+      <ThemeLab />
     </div>
   );
 }
