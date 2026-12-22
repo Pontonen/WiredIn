@@ -12,15 +12,15 @@ import {
   X,
 } from "lucide-react";
 
-const STORAGE_KEY = "wiredin_theme_lab_v3";
+const STORAGE_KEY = "wiredin_theme_lab_v4";
 
 type BaseMode = "dark" | "light";
 
 interface ThemePreset {
   name: string;
   baseMode: BaseMode;
-  accent: string; // Lighter bright accent (hover washes, milestone bars, subtle highlights)
-  accentDeep?: string; // Deeper crisp accent for primary CTAs & logo wordmark
+  accent: string; // Lighter bright accent (hover washes, milestone bars, active underlines, pills)
+  accentDeep?: string; // Sharp sky-cyan/accent for primary CTAs & logo wordmark
   dominance: number;
 }
 
@@ -29,7 +29,7 @@ const PRESETS: ThemePreset[] = [
     name: "Isak och Pontus preset",
     baseMode: "light",
     accent: "#75E3FF",
-    accentDeep: "#0296CF",
+    accentDeep: "#08B2D6",
     dominance: 49,
   },
   { name: "Obsidian (Original)", baseMode: "dark", accent: "#FFFFFF", dominance: 0 },
@@ -58,7 +58,7 @@ const DEFAULT_STATE: ThemeLabState = {
   active: true,
   baseMode: "light",
   accent: "#75E3FF",
-  accentDeep: "#0296CF",
+  accentDeep: "#08B2D6",
   dominance: 49,
 };
 
@@ -125,12 +125,12 @@ function hexToRgba(hex: string, alpha: number): string {
 
 /** Always returns crisp black or crisp white for maximum readability */
 function crispBwOn(bgHex: string): string {
-  return relativeLuminance(bgHex) > 0.42 ? "#0A0A0C" : "#FFFFFF";
+  return relativeLuminance(bgHex) > 0.46 ? "#0A0A0C" : "#FFFFFF";
 }
 
 /**
- * Derive a deeper, crisper shade of a bright accent for primary buttons & logo
- * so white text stays razor-sharp (especially on light backgrounds).
+ * Derive a sharper, slightly deeper shade of a bright accent for primary buttons & logo
+ * while keeping the exact same sky-cyan hue family.
  */
 function resolveAccentDeep(
   accent: string,
@@ -141,8 +141,7 @@ function resolveAccentDeep(
     return normalizeHex(explicitDeep, accent);
   }
   if (baseMode === "light" && relativeLuminance(accent) > 0.35) {
-    // Deepen bright hues while preserving their family hue
-    return mixHex(accent, "#042C44", 0.42);
+    return mixHex(accent, "#003B4A", 0.28);
   }
   return accent;
 }
@@ -166,6 +165,7 @@ function applyThemeVars(state: ThemeLabState) {
     "--tl-accent",
     "--tl-accent-light",
     "--tl-accent-deep",
+    "--tl-pill-bg",
     "--tl-avatar-bg",
     "--tl-avatar-fg",
   ];
@@ -213,12 +213,14 @@ function applyThemeVars(state: ThemeLabState) {
   let ctaFg = isDark ? "#000000" : "#FFFFFF";
   let effectiveAccentDeep = baseFg;
   let effectiveAccentLight = baseFgMuted;
+  let pillBg = baseSurface;
 
-  // Tier 1 (11..28): small details, deltas, active tab indicators, soft hover
+  // Tier 1 (11..28): small details, deltas, active tab indicators, soft hover, pill whisper
   if (d > 10) {
     effectiveAccentDeep = accentDeep;
     effectiveAccentLight = accentLight;
-    surfaceHover = hexToRgba(accentLight, isDark ? 0.08 : 0.14);
+    surfaceHover = hexToRgba(accentLight, isDark ? 0.1 : 0.22);
+    pillBg = hexToRgba(accentLight, isDark ? 0.12 : 0.24);
   }
 
   // Tier 2 (29..50): primary buttons & CTAs use deeper crisp accent with white text
@@ -280,6 +282,7 @@ function applyThemeVars(state: ThemeLabState) {
   root.style.setProperty("--tl-accent", effectiveAccentDeep);
   root.style.setProperty("--tl-accent-light", effectiveAccentLight);
   root.style.setProperty("--tl-accent-deep", effectiveAccentDeep);
+  root.style.setProperty("--tl-pill-bg", pillBg);
   root.style.setProperty("--tl-avatar-bg", avatarBg);
   root.style.setProperty("--tl-avatar-fg", avatarFg);
 }
@@ -288,6 +291,9 @@ export function ThemeLab() {
   const [open, setOpen] = useState(false);
   const [state, setState] = useState<ThemeLabState>(DEFAULT_STATE);
   const [hexInput, setHexInput] = useState(DEFAULT_STATE.accent);
+  const [hexDeepInput, setHexDeepInput] = useState(
+    DEFAULT_STATE.accentDeep ?? "#08B2D6"
+  );
   const [copied, setCopied] = useState(false);
   const [mounted, setMounted] = useState(false);
 
@@ -317,6 +323,9 @@ export function ThemeLab() {
         };
         setState(next);
         setHexInput(next.accent);
+        setHexDeepInput(
+          resolveAccentDeep(next.accent, next.baseMode, next.accentDeep)
+        );
       }
     } catch {
       // Ignore storage errors
@@ -351,6 +360,9 @@ export function ThemeLab() {
 
   const applyPreset = (preset: ThemePreset) => {
     setHexInput(preset.accent);
+    setHexDeepInput(
+      resolveAccentDeep(preset.accent, preset.baseMode, preset.accentDeep)
+    );
     setState({
       active: !(preset.baseMode === "dark" && preset.dominance === 0),
       baseMode: preset.baseMode,
@@ -369,6 +381,7 @@ export function ThemeLab() {
   const handleReset = () => {
     setState(DEFAULT_STATE);
     setHexInput(DEFAULT_STATE.accent);
+    setHexDeepInput(DEFAULT_STATE.accentDeep ?? "#08B2D6");
   };
 
   const handleCopy = async () => {
@@ -468,51 +481,75 @@ export function ThemeLab() {
               </button>
             </div>
 
-            <div className="space-y-1">
-              <div className="flex items-center justify-between text-[11px]">
-                <label className="font-medium text-zinc-300">
-                  Komplementfärg
+            <div className="grid grid-cols-2 gap-2">
+              <div className="space-y-1">
+                <label className="block text-[11px] font-medium text-zinc-300">
+                  Skarp (knappar & logga)
                 </label>
-                {resolvedDeep !== state.accent && (
-                  <span className="inline-flex items-center gap-1 text-[10px] text-zinc-400">
-                    <span
-                      className="h-2.5 w-2.5 rounded-full"
-                      style={{ backgroundColor: resolvedDeep }}
-                    />
-                    CTA: {resolvedDeep}
-                  </span>
-                )}
-              </div>
-              <div className="flex items-center gap-2 rounded-lg border border-zinc-800 bg-black px-2.5 py-1.5">
-                <input
-                  type="color"
-                  value={state.accent}
-                  onChange={(e) => {
-                    const next = e.target.value.toUpperCase();
-                    setHexInput(next);
-                    updateTheme({
-                      accent: next,
-                      accentDeep: undefined,
-                      dominance: state.dominance === 0 ? 40 : state.dominance,
-                    });
-                  }}
-                  className="h-6 w-6 shrink-0 cursor-pointer rounded border-0 bg-transparent p-0"
-                />
-                <input
-                  type="text"
-                  value={hexInput}
-                  onChange={(e) => {
-                    setHexInput(e.target.value);
-                    if (/^#?[0-9a-fA-F]{6}$/.test(e.target.value.trim())) {
+                <div className="flex items-center gap-1.5 rounded-lg border border-zinc-800 bg-black px-2 py-1.5">
+                  <input
+                    type="color"
+                    value={resolvedDeep}
+                    onChange={(e) => {
+                      const next = e.target.value.toUpperCase();
+                      setHexDeepInput(next);
                       updateTheme({
-                        accent: normalizeHex(e.target.value, state.accent),
-                        accentDeep: undefined,
+                        accentDeep: next,
                         dominance: state.dominance === 0 ? 40 : state.dominance,
                       });
-                    }
-                  }}
-                  className="w-full bg-transparent font-mono text-xs uppercase text-white focus:outline-none"
-                />
+                    }}
+                    className="h-5 w-5 shrink-0 cursor-pointer rounded border-0 bg-transparent p-0"
+                  />
+                  <input
+                    type="text"
+                    value={hexDeepInput}
+                    onChange={(e) => {
+                      setHexDeepInput(e.target.value);
+                      if (/^#?[0-9a-fA-F]{6}$/.test(e.target.value.trim())) {
+                        updateTheme({
+                          accentDeep: normalizeHex(e.target.value, resolvedDeep),
+                          dominance: state.dominance === 0 ? 40 : state.dominance,
+                        });
+                      }
+                    }}
+                    className="w-full bg-transparent font-mono text-[11px] uppercase text-white focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <label className="block text-[11px] font-medium text-zinc-300">
+                  Ljus (övriga detaljer)
+                </label>
+                <div className="flex items-center gap-1.5 rounded-lg border border-zinc-800 bg-black px-2 py-1.5">
+                  <input
+                    type="color"
+                    value={state.accent}
+                    onChange={(e) => {
+                      const next = e.target.value.toUpperCase();
+                      setHexInput(next);
+                      updateTheme({
+                        accent: next,
+                        dominance: state.dominance === 0 ? 40 : state.dominance,
+                      });
+                    }}
+                    className="h-5 w-5 shrink-0 cursor-pointer rounded border-0 bg-transparent p-0"
+                  />
+                  <input
+                    type="text"
+                    value={hexInput}
+                    onChange={(e) => {
+                      setHexInput(e.target.value);
+                      if (/^#?[0-9a-fA-F]{6}$/.test(e.target.value.trim())) {
+                        updateTheme({
+                          accent: normalizeHex(e.target.value, state.accent),
+                          dominance: state.dominance === 0 ? 40 : state.dominance,
+                        });
+                      }
+                    }}
+                    className="w-full bg-transparent font-mono text-[11px] uppercase text-white focus:outline-none"
+                  />
+                </div>
               </div>
             </div>
           </div>

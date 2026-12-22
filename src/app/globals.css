@@ -96,10 +96,13 @@ html[data-theme-lab="active"] .bg-black\/95:not([data-theme-lab-panel]):not([dat
 }
 
 html[data-theme-lab="active"] .bg-\[\#0A0A0C\]:not([data-theme-lab-panel]):not([data-theme-lab-panel] *),
-html[data-theme-lab="active"] .bg-\[\#111114\]:not([data-theme-lab-panel]):not([data-theme-lab-panel] *),
 html[data-theme-lab="active"] .bg-zinc-900:not([data-theme-lab-panel]):not([data-theme-lab-panel] *),
 html[data-theme-lab="active"] .bg-zinc-950:not([data-theme-lab-panel]):not([data-theme-lab-panel] *) {
   background-color: var(--tl-surface) !important;
+}
+
+html[data-theme-lab="active"] .bg-\[\#111114\]:not([data-theme-lab-panel]):not([data-theme-lab-panel] *) {
+  background-color: var(--tl-pill-bg) !important;
 }
 
 html[data-theme-lab="active"] .bg-white:not([data-theme-lab-panel]):not([data-theme-lab-panel] *) {
@@ -178,7 +181,7 @@ html[data-theme-lab="active"] aside:not([data-theme-lab-panel]):not([data-theme-
 }
 
 html[data-theme-lab="active"] .bg-white.h-\[2\.5px\]:not([data-theme-lab-panel]):not([data-theme-lab-panel] *) {
-  background-color: var(--tl-accent-deep) !important;
+  background-color: var(--tl-accent-light) !important;
 }
 
 html[data-theme-lab="active"] .bg-emerald-500:not([data-theme-lab-panel]):not([data-theme-lab-panel] *) {
