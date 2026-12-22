@@ -14,6 +14,10 @@
 }
 
 @layer base {
+  html {
+    scrollbar-gutter: stable;
+  }
+
   html,
   body {
     background-color: #000000;
@@ -58,7 +62,7 @@
 }
 
 /* ==========================================================================
-   Temporary Theme Lab overrides (scoped strictly to data-theme-lab="active")
+   Theme Lab overrides (scoped strictly to data-theme-lab="active")
    Controls inside [data-theme-lab-panel] are excluded so the panel stays readable.
    ========================================================================== */
 html[data-theme-lab="active"],
@@ -158,11 +162,11 @@ html[data-theme-lab="active"] .border-white:not([data-theme-lab-panel]):not([dat
 }
 
 html[data-theme-lab="active"] .text-emerald-400:not([data-theme-lab-panel]):not([data-theme-lab-panel] *) {
-  color: var(--tl-accent) !important;
+  color: var(--tl-accent-deep) !important;
 }
 
 html[data-theme-lab="active"] .border-emerald-500\/80:not([data-theme-lab-panel]):not([data-theme-lab-panel] *) {
-  border-color: var(--tl-accent) !important;
+  border-color: var(--tl-accent-light) !important;
 }
 
 html[data-theme-lab="active"] .font-display:not([data-theme-lab-panel]):not([data-theme-lab-panel] *) {
@@ -174,13 +178,19 @@ html[data-theme-lab="active"] aside:not([data-theme-lab-panel]):not([data-theme-
 }
 
 html[data-theme-lab="active"] .bg-white.h-\[2\.5px\]:not([data-theme-lab-panel]):not([data-theme-lab-panel] *) {
-  background-color: var(--tl-accent) !important;
+  background-color: var(--tl-accent-deep) !important;
 }
 
 html[data-theme-lab="active"] .bg-emerald-500:not([data-theme-lab-panel]):not([data-theme-lab-panel] *) {
-  background-color: var(--tl-accent) !important;
+  background-color: var(--tl-accent-deep) !important;
 }
 
 html[data-theme-lab="active"] .brand-wordmark-wired:not([data-theme-lab-panel]):not([data-theme-lab-panel] *) {
-  color: var(--tl-accent) !important;
+  color: var(--tl-accent-deep) !important;
+}
+
+html[data-theme-lab="active"] .avatar-monogram:not([data-theme-lab-panel]):not([data-theme-lab-panel] *) {
+  background-color: var(--tl-avatar-bg) !important;
+  color: var(--tl-avatar-fg) !important;
+  border-color: transparent !important;
 }

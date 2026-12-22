@@ -122,14 +122,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </div>
       </header>
 
-      {/* Main 3-Column Shell */}
-      <div className="mx-auto flex max-w-[1280px] justify-center">
+      {/* Main 3-Column Shell (fixed 1224px total so LeftSidebar never jumps horizontally) */}
+      <div className="mx-auto flex w-full max-w-[1224px]">
         <LeftSidebar />
 
         <main
           className={cn(
             "min-h-screen w-full min-w-0 border-r border-[#1F1F24] pb-20 md:pb-8",
-            hideRightSidebar ? "max-w-[920px]" : "max-w-[640px]"
+            hideRightSidebar ? "max-w-[976px]" : "max-w-[640px]"
           )}
         >
           {children}

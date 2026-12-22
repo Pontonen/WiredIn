@@ -15,8 +15,8 @@ import { ProjectCard } from "@/components/projects/ProjectCard";
 
 type ExploreTab = "all" | "projects" | "people" | "posts";
 
-const ROLE_FILTERS: Array<"Alla" | UserRole> = [
-  "Alla",
+const ROLE_FILTERS: Array<"Alla roller" | UserRole> = [
+  "Alla roller",
   "E-com",
   "Appskapare",
   "AI & Tech",
@@ -44,7 +44,7 @@ export function ExploreView() {
   const { state, currentUser, isLoading, toggleFollowUser } = usePlatform();
   const [query, setQuery] = useState(initialQ);
   const [tab, setTab] = useState<ExploreTab>("all");
-  const [roleFilter, setRoleFilter] = useState<"Alla" | UserRole>("Alla");
+  const [roleFilter, setRoleFilter] = useState<"Alla roller" | UserRole>("Alla roller");
 
   useEffect(() => {
     setQuery(searchParams.get("q") ?? "");
@@ -65,7 +65,7 @@ export function ExploreView() {
   const results = useMemo(() => {
     const base = searchPlatform(state, query);
     const filteredUsers =
-      roleFilter === "Alla"
+      roleFilter === "Alla roller"
         ? base.users
         : base.users.filter((u) => u.role === roleFilter);
     return {
@@ -79,9 +79,9 @@ export function ExploreView() {
     results.projects.length + results.users.length + results.posts.length;
 
   return (
-    <div className="px-4 sm:px-6 py-6 space-y-6">
+    <div className="px-4 sm:px-6 py-5 space-y-4">
       {/* Header & Search */}
-      <div className="space-y-4 border-b border-[#1F1F24] pb-5">
+      <div className="space-y-3 pb-1">
         <div>
           <p className="text-[11px] font-semibold uppercase tracking-widest text-zinc-500">
             Sök & Upptäck
@@ -91,7 +91,7 @@ export function ExploreView() {
           </h1>
         </div>
 
-        <div className="flex items-center gap-2.5 rounded-full border border-[#282830] bg-[#0A0A0C] px-4 py-3 focus-within:border-zinc-500 transition-colors">
+        <div className="flex items-center gap-2.5 rounded-full border border-[#282830] bg-[#0A0A0C] px-4 py-2.5 focus-within:border-zinc-500 transition-colors">
           <Search className="h-4 w-4 shrink-0 text-zinc-500" />
           <input
             type="search"
@@ -112,31 +112,34 @@ export function ExploreView() {
           )}
         </div>
 
-        {/* Trending Tag Pills */}
-        <div className="flex flex-wrap items-center gap-1.5">
-          <span className="mr-1 text-[11px] font-medium uppercase tracking-wider text-zinc-500">
+        {/* Subtle inline trending links (no competing pill row) */}
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-1 text-xs">
+          <span className="text-[11px] font-medium uppercase tracking-wider text-zinc-500">
             Trendar:
           </span>
-          {TRENDING_TAGS.map((tag) => (
-            <button
-              key={tag}
-              type="button"
-              onClick={() => updateQuery(tag)}
-              className={cn(
-                "rounded-full border px-2.5 py-1 text-xs transition cursor-pointer",
-                query.toLowerCase() === tag.toLowerCase()
-                  ? "border-white bg-white text-black font-semibold"
-                  : "border-[#24242B] bg-[#0A0A0C] text-zinc-300 hover:border-zinc-500"
-              )}
-            >
-              #{tag}
-            </button>
-          ))}
+          {TRENDING_TAGS.map((tag) => {
+            const active = query.toLowerCase() === tag.toLowerCase();
+            return (
+              <button
+                key={tag}
+                type="button"
+                onClick={() => updateQuery(tag)}
+                className={cn(
+                  "transition cursor-pointer hover:underline",
+                  active
+                    ? "font-semibold text-white"
+                    : "text-zinc-400 hover:text-white"
+                )}
+              >
+                #{tag}
+              </button>
+            );
+          })}
         </div>
       </div>
 
-      {/* Tabs */}
-      <div className="flex items-center gap-2 overflow-x-auto pb-1">
+      {/* Underline Tab Bar (matches Home feed) */}
+      <div className="flex items-center gap-6 overflow-x-auto border-b border-[#1F1F24]">
         {[
           { id: "all" as const, label: `Alla (${totalMatches})` },
           {
@@ -155,21 +158,21 @@ export function ExploreView() {
               key={item.id}
               type="button"
               onClick={() => setTab(item.id)}
-              className={cn(
-                "shrink-0 rounded-full border px-4 py-1.5 text-xs font-medium transition cursor-pointer",
-                active
-                  ? "border-white bg-white text-black font-semibold"
-                  : "border-[#24242B] bg-[#0A0A0C] text-zinc-400 hover:text-white"
-              )}
+              className="relative shrink-0 pb-2.5 text-sm font-medium transition hover:text-white cursor-pointer"
             >
-              {item.label}
+              <span className={cn(active ? "text-white font-semibold" : "text-zinc-500")}>
+                {item.label}
+              </span>
+              {active && (
+                <span className="absolute bottom-0 left-0 right-0 h-[2.5px] rounded-full bg-white" />
+              )}
             </button>
           );
         })}
       </div>
 
-      {/* People Role Filter */}
-      {(tab === "all" || tab === "people") && (
+      {/* Role filter pills shown only inside the Personer tab */}
+      {tab === "people" && (
         <div className="flex flex-wrap gap-1.5">
           {ROLE_FILTERS.map((r) => {
             const active = roleFilter === r;
@@ -179,10 +182,10 @@ export function ExploreView() {
                 type="button"
                 onClick={() => setRoleFilter(r)}
                 className={cn(
-                  "rounded-full border px-2.5 py-1 text-[11px] transition cursor-pointer",
+                  "rounded-full border px-3 py-1 text-[11px] transition cursor-pointer",
                   active
-                    ? "border-zinc-300 bg-zinc-900 text-white font-semibold"
-                    : "border-[#1F1F24] bg-black text-zinc-500 hover:text-zinc-300"
+                    ? "border-white bg-white text-black font-semibold"
+                    : "border-[#24242B] bg-black text-zinc-400 hover:text-white"
                 )}
               >
                 {r}
@@ -216,11 +219,11 @@ export function ExploreView() {
           </p>
         </div>
       ) : (
-        <div className="space-y-10">
+        <div className="space-y-6">
           {/* Projects Section */}
           {(tab === "all" || tab === "projects") &&
             results.projects.length > 0 && (
-              <section className="space-y-3">
+              <section className="space-y-2">
                 <div className="flex items-center justify-between">
                   <h2 className="font-display text-2xl font-extrabold uppercase text-white">
                     Projekt
@@ -245,7 +248,7 @@ export function ExploreView() {
 
           {/* People Section */}
           {(tab === "all" || tab === "people") && results.users.length > 0 && (
-            <section className="space-y-3">
+            <section className="space-y-2">
               <h2 className="font-display text-2xl font-extrabold uppercase text-white">
                 {hasQuery ? "Personer" : "Byggare & Investerare"}
               </h2>
@@ -258,7 +261,7 @@ export function ExploreView() {
                   return (
                     <div
                       key={person.id}
-                      className="flex flex-col gap-3 py-4 px-2 -mx-2 rounded-lg transition hover:bg-white/[0.02] sm:flex-row sm:items-center sm:justify-between"
+                      className="flex flex-col gap-2.5 py-3 px-2 -mx-2 rounded-lg transition hover:bg-white/[0.02] sm:flex-row sm:items-center sm:justify-between"
                     >
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-3 min-w-0">
@@ -326,7 +329,7 @@ export function ExploreView() {
 
           {/* Posts Section */}
           {(tab === "all" || tab === "posts") && results.posts.length > 0 && (
-            <section className="space-y-3">
+            <section className="space-y-2">
               <h2 className="font-display text-2xl font-extrabold uppercase text-white">
                 Inlägg
               </h2>

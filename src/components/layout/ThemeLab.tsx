@@ -12,18 +12,26 @@ import {
   X,
 } from "lucide-react";
 
-const STORAGE_KEY = "wiredin_theme_lab_v2";
+const STORAGE_KEY = "wiredin_theme_lab_v3";
 
 type BaseMode = "dark" | "light";
 
 interface ThemePreset {
   name: string;
   baseMode: BaseMode;
-  accent: string;
+  accent: string; // Lighter bright accent (hover washes, milestone bars, subtle highlights)
+  accentDeep?: string; // Deeper crisp accent for primary CTAs & logo wordmark
   dominance: number;
 }
 
 const PRESETS: ThemePreset[] = [
+  {
+    name: "Isak och Pontus preset",
+    baseMode: "light",
+    accent: "#75E3FF",
+    accentDeep: "#0296CF",
+    dominance: 49,
+  },
   { name: "Obsidian (Original)", baseMode: "dark", accent: "#FFFFFF", dominance: 0 },
   { name: "Swiss Paper", baseMode: "light", accent: "#0B0B0D", dominance: 0 },
   { name: "Signal Orange", baseMode: "dark", accent: "#FF5500", dominance: 40 },
@@ -36,21 +44,22 @@ const PRESETS: ThemePreset[] = [
   { name: "Editorial Crimson", baseMode: "light", accent: "#DC2626", dominance: 40 },
   { name: "Forest Light", baseMode: "light", accent: "#059669", dominance: 40 },
   { name: "Ultraviolet AI", baseMode: "dark", accent: "#A855F7", dominance: 45 },
-  { name: "Isak och Pontus preset", baseMode: "light", accent: "#75E3FF", dominance: 49 },
 ];
 
 interface ThemeLabState {
   active: boolean;
   baseMode: BaseMode;
   accent: string;
-  dominance: number; // 0..100 (controls how many UI elements use the accent color)
+  accentDeep?: string;
+  dominance: number; // 0..100 (controls how many UI elements use the accent colors)
 }
 
 const DEFAULT_STATE: ThemeLabState = {
-  active: false,
-  baseMode: "dark",
-  accent: "#FF5500",
-  dominance: 0,
+  active: true,
+  baseMode: "light",
+  accent: "#75E3FF",
+  accentDeep: "#0296CF",
+  dominance: 49,
 };
 
 function getDominanceLabel(dominance: number): string {
@@ -119,6 +128,25 @@ function crispBwOn(bgHex: string): string {
   return relativeLuminance(bgHex) > 0.42 ? "#0A0A0C" : "#FFFFFF";
 }
 
+/**
+ * Derive a deeper, crisper shade of a bright accent for primary buttons & logo
+ * so white text stays razor-sharp (especially on light backgrounds).
+ */
+function resolveAccentDeep(
+  accent: string,
+  baseMode: BaseMode,
+  explicitDeep?: string
+): string {
+  if (explicitDeep) {
+    return normalizeHex(explicitDeep, accent);
+  }
+  if (baseMode === "light" && relativeLuminance(accent) > 0.35) {
+    // Deepen bright hues while preserving their family hue
+    return mixHex(accent, "#042C44", 0.42);
+  }
+  return accent;
+}
+
 function applyThemeVars(state: ThemeLabState) {
   const root = document.documentElement;
   const vars = [
@@ -136,6 +164,10 @@ function applyThemeVars(state: ThemeLabState) {
     "--tl-cta-bg",
     "--tl-cta-fg",
     "--tl-accent",
+    "--tl-accent-light",
+    "--tl-accent-deep",
+    "--tl-avatar-bg",
+    "--tl-avatar-fg",
   ];
 
   if (!state.active) {
@@ -145,7 +177,12 @@ function applyThemeVars(state: ThemeLabState) {
   }
 
   const isDark = state.baseMode === "dark";
-  const accent = normalizeHex(state.accent, isDark ? "#FFFFFF" : "#0B0B0D");
+  const accentLight = normalizeHex(state.accent, isDark ? "#FFFFFF" : "#0B0B0D");
+  const accentDeep = resolveAccentDeep(
+    accentLight,
+    state.baseMode,
+    state.accentDeep
+  );
   const d = state.dominance;
 
   // Guaranteed crisp black & white anchors
@@ -154,14 +191,18 @@ function applyThemeVars(state: ThemeLabState) {
   const baseFg = isDark ? "#FAFAFA" : "#0B0B0D";
   const baseFgSecondary = isDark ? "#D4D4D8" : "#27272A";
   const baseFgMuted = isDark ? "#8A8A96" : "#52525B";
-  const baseBorder = isDark ? "#1F1F24" : "#E0E0DC";
-  const baseBorderStrong = isDark ? "#2E2E36" : "#C8C8C2";
+  const baseBorder = isDark ? "#1F1F24" : "#E2E4E8";
+  const baseBorderStrong = isDark ? "#2E2E36" : "#CBD2D9";
+
+  // Soft filled monogram avatars (no harsh wireframe border)
+  const avatarBg = isDark ? "#22252D" : "#E2E8F0";
+  const avatarFg = isDark ? "#F4F4F5" : "#1E293B";
 
   // Default: pure monochrome (Tier 0: 0..10)
   let bg = baseBg;
   let surface = baseSurface;
   let sidebarBg = "transparent";
-  let surfaceHover = isDark ? "rgba(255,255,255,0.04)" : "rgba(0,0,0,0.04)";
+  let surfaceHover = isDark ? "rgba(255,255,255,0.04)" : "rgba(15,23,42,0.04)";
   let fg = baseFg;
   let fgSecondary = baseFgSecondary;
   let fgMuted = baseFgMuted;
@@ -170,53 +211,56 @@ function applyThemeVars(state: ThemeLabState) {
   let borderStrong = baseBorderStrong;
   let ctaBg = isDark ? "#FFFFFF" : "#0B0B0D";
   let ctaFg = isDark ? "#000000" : "#FFFFFF";
-  let effectiveAccent = baseFg;
+  let effectiveAccentDeep = baseFg;
+  let effectiveAccentLight = baseFgMuted;
 
-  // Tier 1 (11..28): small details, deltas, active indicators
+  // Tier 1 (11..28): small details, deltas, active tab indicators, soft hover
   if (d > 10) {
-    effectiveAccent = accent;
-    surfaceHover = hexToRgba(accent, isDark ? 0.08 : 0.07);
+    effectiveAccentDeep = accentDeep;
+    effectiveAccentLight = accentLight;
+    surfaceHover = hexToRgba(accentLight, isDark ? 0.08 : 0.14);
   }
 
-  // Tier 2 (29..50): primary buttons & CTAs use accent color with crisp B/W text
+  // Tier 2 (29..50): primary buttons & CTAs use deeper crisp accent with white text
   if (d > 28) {
-    ctaBg = accent;
-    ctaFg = crispBwOn(accent);
+    ctaBg = accentDeep;
+    ctaFg = crispBwOn(accentDeep);
   }
 
-  // Tier 3 (51..72): display headings & borders pick up accent color; body text stays pure B/W
+  // Tier 3 (51..72): display headings & borders pick up accent; body text stays pure B/W
   if (d > 50) {
-    heading = accent;
-    border = mixHex(baseBg, accent, isDark ? 0.28 : 0.25);
-    borderStrong = mixHex(baseBg, accent, isDark ? 0.55 : 0.48);
+    heading = accentDeep;
+    border = mixHex(baseBg, accentLight, isDark ? 0.28 : 0.34);
+    borderStrong = mixHex(baseBg, accentDeep, isDark ? 0.55 : 0.45);
   }
 
-  // Tier 4 (73..88): sidebars & surfaces adopt rich tinted accent; body text stays crisp B/W
+  // Tier 4 (73..88): sidebars & surfaces adopt soft light-accent tint; body text stays crisp B/W
   if (d > 72) {
-    surface = mixHex(baseBg, accent, isDark ? 0.16 : 0.14);
-    sidebarBg = mixHex(baseBg, accent, isDark ? 0.12 : 0.1);
-    bg = mixHex(baseBg, accent, isDark ? 0.06 : 0.05);
-    border = mixHex(bg, accent, 0.35);
-    borderStrong = mixHex(bg, accent, 0.6);
+    surface = mixHex(baseBg, accentLight, isDark ? 0.16 : 0.2);
+    sidebarBg = mixHex(baseBg, accentLight, isDark ? 0.12 : 0.14);
+    bg = mixHex(baseBg, accentLight, isDark ? 0.06 : 0.08);
+    border = mixHex(bg, accentDeep, 0.32);
+    borderStrong = mixHex(bg, accentDeep, 0.55);
   }
 
   // Tier 5 (89..100): full accent canvas, anchored by crisp black & white for text/buttons
   if (d > 88) {
-    bg = accent;
-    const onAccent = crispBwOn(accent);
+    bg = accentLight;
+    const onAccent = crispBwOn(accentLight);
     const onAccentDark = onAccent === "#0A0A0C";
-    surface = mixHex(accent, onAccentDark ? "#FFFFFF" : "#000000", 0.14);
-    sidebarBg = mixHex(accent, onAccentDark ? "#FFFFFF" : "#000000", 0.08);
+    surface = mixHex(accentLight, onAccentDark ? "#FFFFFF" : "#000000", 0.16);
+    sidebarBg = mixHex(accentLight, onAccentDark ? "#FFFFFF" : "#000000", 0.1);
     surfaceHover = hexToRgba(onAccent, 0.1);
     fg = onAccent;
-    fgSecondary = mixHex(accent, onAccent, 0.85);
-    fgMuted = mixHex(accent, onAccent, 0.65);
+    fgSecondary = mixHex(accentLight, onAccent, 0.85);
+    fgMuted = mixHex(accentLight, onAccent, 0.65);
     heading = onAccent;
     border = hexToRgba(onAccent, 0.22);
     borderStrong = hexToRgba(onAccent, 0.45);
-    ctaBg = onAccent;
-    ctaFg = onAccentDark ? "#FFFFFF" : "#000000";
-    effectiveAccent = onAccent;
+    ctaBg = accentDeep;
+    ctaFg = crispBwOn(accentDeep);
+    effectiveAccentDeep = onAccent;
+    effectiveAccentLight = onAccent;
   }
 
   root.setAttribute("data-theme-lab", "active");
@@ -233,7 +277,11 @@ function applyThemeVars(state: ThemeLabState) {
   root.style.setProperty("--tl-border-strong", borderStrong);
   root.style.setProperty("--tl-cta-bg", ctaBg);
   root.style.setProperty("--tl-cta-fg", ctaFg);
-  root.style.setProperty("--tl-accent", effectiveAccent);
+  root.style.setProperty("--tl-accent", effectiveAccentDeep);
+  root.style.setProperty("--tl-accent-light", effectiveAccentLight);
+  root.style.setProperty("--tl-accent-deep", effectiveAccentDeep);
+  root.style.setProperty("--tl-avatar-bg", avatarBg);
+  root.style.setProperty("--tl-avatar-fg", avatarFg);
 }
 
 export function ThemeLab() {
@@ -250,13 +298,22 @@ export function ThemeLab() {
       if (raw) {
         const parsed = JSON.parse(raw) as Partial<ThemeLabState>;
         const next: ThemeLabState = {
-          active: Boolean(parsed.active),
-          baseMode: parsed.baseMode === "light" ? "light" : "dark",
-          accent: normalizeHex(parsed.accent ?? DEFAULT_STATE.accent, "#FF5500"),
+          active:
+            typeof parsed.active === "boolean"
+              ? parsed.active
+              : DEFAULT_STATE.active,
+          baseMode: parsed.baseMode === "dark" ? "dark" : "light",
+          accent: normalizeHex(
+            parsed.accent ?? DEFAULT_STATE.accent,
+            DEFAULT_STATE.accent
+          ),
+          accentDeep: parsed.accentDeep
+            ? normalizeHex(parsed.accentDeep, DEFAULT_STATE.accentDeep!)
+            : undefined,
           dominance:
             typeof parsed.dominance === "number"
               ? Math.max(0, Math.min(100, parsed.dominance))
-              : 0,
+              : DEFAULT_STATE.dominance,
         };
         setState(next);
         setHexInput(next.accent);
@@ -278,6 +335,12 @@ export function ThemeLab() {
 
   if (!mounted) return null;
 
+  const resolvedDeep = resolveAccentDeep(
+    state.accent,
+    state.baseMode,
+    state.accentDeep
+  );
+
   const updateTheme = (patch: Partial<ThemeLabState>) => {
     setState((prev) => ({
       ...prev,
@@ -292,6 +355,7 @@ export function ThemeLab() {
       active: !(preset.baseMode === "dark" && preset.dominance === 0),
       baseMode: preset.baseMode,
       accent: preset.accent,
+      accentDeep: preset.accentDeep,
       dominance: preset.dominance,
     });
   };
@@ -309,7 +373,7 @@ export function ThemeLab() {
 
   const handleCopy = async () => {
     const label = getDominanceLabel(state.dominance);
-    const summary = `wired.in tema:\nBas: ${state.baseMode === "dark" ? "Mörk (svart & vit)" : "Ljus (vit & svart)"}\nKomplementfärg: ${state.accent}\nDominans: ${state.dominance}% (${label})`;
+    const summary = `wired.in tema:\nBas: ${state.baseMode === "dark" ? "Mörk (svart & vit)" : "Ljus (vit & svart)"}\nLjus accent: ${state.accent}\nDjup accent (knappar/logga): ${resolvedDeep}\nDominans: ${state.dominance}% (${label})`;
     try {
       await navigator.clipboard.writeText(summary);
       setCopied(true);
@@ -338,7 +402,7 @@ export function ThemeLab() {
           />
           <span
             className="h-3 w-3 rounded-full border border-zinc-400"
-            style={{ backgroundColor: state.accent }}
+            style={{ backgroundColor: resolvedDeep }}
           />
         </span>
         <Palette className="h-3.5 w-3.5 text-zinc-300" />
@@ -405,9 +469,20 @@ export function ThemeLab() {
             </div>
 
             <div className="space-y-1">
-              <label className="block text-[11px] font-medium text-zinc-300">
-                Komplementfärg
-              </label>
+              <div className="flex items-center justify-between text-[11px]">
+                <label className="font-medium text-zinc-300">
+                  Komplementfärg
+                </label>
+                {resolvedDeep !== state.accent && (
+                  <span className="inline-flex items-center gap-1 text-[10px] text-zinc-400">
+                    <span
+                      className="h-2.5 w-2.5 rounded-full"
+                      style={{ backgroundColor: resolvedDeep }}
+                    />
+                    CTA: {resolvedDeep}
+                  </span>
+                )}
+              </div>
               <div className="flex items-center gap-2 rounded-lg border border-zinc-800 bg-black px-2.5 py-1.5">
                 <input
                   type="color"
@@ -417,6 +492,7 @@ export function ThemeLab() {
                     setHexInput(next);
                     updateTheme({
                       accent: next,
+                      accentDeep: undefined,
                       dominance: state.dominance === 0 ? 40 : state.dominance,
                     });
                   }}
@@ -430,6 +506,7 @@ export function ThemeLab() {
                     if (/^#?[0-9a-fA-F]{6}$/.test(e.target.value.trim())) {
                       updateTheme({
                         accent: normalizeHex(e.target.value, state.accent),
+                        accentDeep: undefined,
                         dominance: state.dominance === 0 ? 40 : state.dominance,
                       });
                     }
@@ -443,12 +520,8 @@ export function ThemeLab() {
           {/* Single Dominance Slider */}
           <div className="space-y-2 border-t border-zinc-800 pt-3">
             <div className="flex items-center justify-between text-[11px]">
-              <span className="font-medium text-zinc-300">
-                Dominering
-              </span>
-              <span className="font-mono text-white">
-                {state.dominance}%
-              </span>
+              <span className="font-medium text-zinc-300">Dominering</span>
+              <span className="font-mono text-white">{state.dominance}%</span>
             </div>
             <input
               type="range"
@@ -499,7 +572,9 @@ export function ThemeLab() {
                       />
                       <span
                         className="h-3.5 w-3.5 rounded-full border border-zinc-400"
-                        style={{ backgroundColor: preset.accent }}
+                        style={{
+                          backgroundColor: preset.accentDeep ?? preset.accent,
+                        }}
                       />
                     </span>
                     <span className="truncate">{preset.name}</span>

@@ -154,9 +154,16 @@ export function RightSidebar() {
                       {project.tagline}
                     </p>
                     <div className="mt-1.5 flex items-center gap-2">
-                      <span className="font-mono-tabular text-xs font-semibold text-white">
-                        {project.revenueLabel}
-                      </span>
+                      {project.revenueLabel.trim().toLowerCase() ===
+                        "pre-revenue" && !project.monthlyRevenueSek ? (
+                        <span className="text-xs text-zinc-500">
+                          {project.stage} · {project.category}
+                        </span>
+                      ) : (
+                        <span className="font-mono-tabular text-xs font-semibold text-white">
+                          {project.revenueLabel}
+                        </span>
+                      )}
                       {project.revenueDelta && (
                         <MetricDelta delta={project.revenueDelta} />
                       )}

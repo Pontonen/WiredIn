@@ -23,8 +23,12 @@ export function ProjectCard({ project }: { project: Project }) {
     project.followerBaseCount + project.followedByIds.length;
   const upvoteCount = project.upvoteBaseCount + project.upvotedByIds.length;
 
+  const isPreRevenue =
+    project.revenueLabel.trim().toLowerCase() === "pre-revenue" &&
+    !project.monthlyRevenueSek;
+
   return (
-    <div className="group flex flex-col sm:flex-row sm:items-center justify-between gap-4 py-5 px-2 -mx-2 rounded-lg transition hover:bg-white/[0.02]">
+    <div className="group flex flex-col sm:flex-row sm:items-center justify-between gap-3 py-3.5 px-2 -mx-2 rounded-lg transition hover:bg-white/[0.02]">
       <div className="flex items-start gap-3.5 min-w-0 flex-1">
         <Link href={`/projekt/${project.slug}`} className="shrink-0 mt-0.5">
           <ProjectLogo
@@ -35,10 +39,10 @@ export function ProjectCard({ project }: { project: Project }) {
           />
         </Link>
 
-        <div className="min-w-0 flex-1 space-y-1.5">
-          <Link href={`/projekt/${project.slug}`} className="block space-y-1">
+        <div className="min-w-0 flex-1 space-y-1">
+          <Link href={`/projekt/${project.slug}`} className="block space-y-0.5">
             <div className="flex items-center gap-2 flex-wrap">
-              <h3 className="font-display text-2xl font-extrabold tracking-tight uppercase leading-none text-white group-hover:underline">
+              <h3 className="text-base font-bold tracking-tight leading-snug text-white group-hover:underline">
                 {project.name}
               </h3>
               {project.verifiedRevenue && <VerifiedBadge variant="revenue" />}
@@ -68,11 +72,17 @@ export function ProjectCard({ project }: { project: Project }) {
         </div>
       </div>
 
-      <div className="flex sm:flex-col items-center sm:items-end justify-between gap-3 shrink-0 pl-15 sm:pl-0">
+      <div className="flex sm:flex-col items-center sm:items-end justify-between gap-2.5 shrink-0 pl-15 sm:pl-0">
         <div className="flex sm:flex-col items-baseline sm:items-end gap-2 sm:gap-0.5">
-          <span className="font-mono-tabular text-base font-bold text-white">
-            {project.revenueLabel}
-          </span>
+          {isPreRevenue ? (
+            <span className="text-xs font-medium text-zinc-500">
+              {project.revenueLabel}
+            </span>
+          ) : (
+            <span className="font-mono-tabular text-sm font-semibold text-white">
+              {project.revenueLabel}
+            </span>
+          )}
           {project.revenueDelta && (
             <MetricDelta delta={project.revenueDelta} />
           )}

@@ -20,11 +20,11 @@ const SIZE_CLASSES: Record<NonNullable<AvatarProps["size"]>, string> = {
 };
 
 const TONE_MAP: Record<string, string> = {
-  "zinc-900": "bg-zinc-900 text-zinc-100 border-zinc-700",
-  "zinc-800": "bg-zinc-800 text-white border-zinc-600",
-  "neutral-800": "bg-neutral-800 text-zinc-100 border-neutral-600",
-  "neutral-900": "bg-neutral-900 text-zinc-200 border-neutral-700",
-  "stone-800": "bg-stone-800 text-stone-100 border-stone-600",
+  "zinc-900": "bg-slate-200 text-slate-800 dark:bg-zinc-800 dark:text-zinc-100",
+  "zinc-800": "bg-slate-200 text-slate-800 dark:bg-zinc-800 dark:text-white",
+  "neutral-800": "bg-slate-200 text-slate-800 dark:bg-neutral-800 dark:text-zinc-100",
+  "neutral-900": "bg-slate-200 text-slate-800 dark:bg-neutral-900 dark:text-zinc-200",
+  "stone-800": "bg-slate-200 text-slate-800 dark:bg-stone-800 dark:text-stone-100",
 };
 
 export function Avatar({
@@ -42,7 +42,7 @@ export function Avatar({
         src={avatarUrl}
         alt={name}
         className={cn(
-          "shrink-0 rounded-full object-cover border border-zinc-700",
+          "shrink-0 rounded-full object-cover ring-1 ring-black/5",
           SIZE_CLASSES[size],
           className
         )}
@@ -54,7 +54,7 @@ export function Avatar({
     <span
       aria-label={name}
       className={cn(
-        "inline-flex shrink-0 items-center justify-center rounded-full border font-semibold tracking-tight select-none",
+        "avatar-monogram inline-flex shrink-0 items-center justify-center rounded-full font-semibold tracking-tight select-none",
         SIZE_CLASSES[size],
         toneClass,
         className

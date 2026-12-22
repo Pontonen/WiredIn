@@ -707,13 +707,15 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
             createdAt: nowIso,
             tags: ["Lansering", ...newProject.tags.slice(0, 2)],
             projectId: newProject.id,
-            milestone: newProject.revenueLabel
-              ? {
-                  label: "Nytt projekt",
-                  value: newProject.revenueLabel,
-                  delta: newProject.revenueDelta,
-                }
-              : undefined,
+            milestone:
+              newProject.monthlyRevenueSek !== null &&
+              newProject.monthlyRevenueSek > 0
+                ? {
+                    label: "Nytt projekt",
+                    value: newProject.revenueLabel,
+                    delta: newProject.revenueDelta,
+                  }
+                : undefined,
             likeBaseCount: 0,
             likedByIds: [],
             repostBaseCount: 0,

@@ -169,28 +169,32 @@ export function PostCard({ post }: { post: Post }) {
             {renderRichText(post.content)}
           </div>
 
-          {/* Optional Milestone Callout */}
-          {post.milestone && (
-            <div className="my-3 border-l-2 border-emerald-500/80 pl-3.5 py-0.5">
-              <div className="flex items-baseline justify-between gap-2">
-                <span className="text-[11px] font-medium uppercase tracking-wider text-zinc-500">
-                  {post.milestone.label}
-                </span>
-                {post.milestone.delta && (
-                  <MetricDelta delta={post.milestone.delta} />
-                )}
+          {/* Optional Milestone Callout (suppress redundant Pre-revenue callouts when a project is attached) */}
+          {post.milestone &&
+            !(
+              project &&
+              post.milestone.value.trim().toLowerCase() === "pre-revenue"
+            ) && (
+              <div className="my-2.5 border-l-2 border-emerald-500/80 pl-3.5 py-0.5">
+                <div className="flex items-baseline justify-between gap-2">
+                  <span className="text-[11px] font-medium uppercase tracking-wider text-zinc-500">
+                    {post.milestone.label}
+                  </span>
+                  {post.milestone.delta && (
+                    <MetricDelta delta={post.milestone.delta} />
+                  )}
+                </div>
+                <p className="mt-0.5 text-base font-bold tracking-tight text-white">
+                  {post.milestone.value}
+                </p>
               </div>
-              <p className="font-display mt-0.5 text-2xl font-extrabold tracking-tight uppercase text-white">
-                {post.milestone.value}
-              </p>
-            </div>
-          )}
+            )}
 
           {/* Optional Embedded Project Strip */}
           {project && (
             <Link
               href={`/projekt/${project.slug}`}
-              className="my-3 flex items-center justify-between gap-3 border-y border-[#1F1F24] py-2.5 transition hover:bg-white/[0.02]"
+              className="my-2.5 flex items-center justify-between gap-3 border-y border-[#1F1F24] py-2.5 transition hover:bg-white/[0.02]"
             >
               <div className="flex items-center gap-3 min-w-0">
                 <ProjectLogo
@@ -201,7 +205,7 @@ export function PostCard({ post }: { post: Post }) {
                 />
                 <div className="min-w-0">
                   <div className="flex items-center gap-1.5">
-                    <span className="truncate text-sm font-semibold text-white">
+                    <span className="truncate text-sm font-bold text-white">
                       {project.name}
                     </span>
                     {project.verifiedRevenue && (
@@ -214,9 +218,15 @@ export function PostCard({ post }: { post: Post }) {
                 </div>
               </div>
               <div className="flex items-center gap-2 shrink-0">
-                <span className="font-mono-tabular hidden sm:inline text-xs font-semibold text-zinc-200">
-                  {project.revenueLabel}
-                </span>
+                {project.revenueLabel.trim().toLowerCase() === "pre-revenue" ? (
+                  <span className="hidden sm:inline text-xs font-medium text-zinc-500">
+                    {project.stage}
+                  </span>
+                ) : (
+                  <span className="font-mono-tabular hidden sm:inline text-xs font-semibold text-zinc-200">
+                    {project.revenueLabel}
+                  </span>
+                )}
                 <ArrowUpRight className="h-4 w-4 text-zinc-500" />
               </div>
             </Link>
