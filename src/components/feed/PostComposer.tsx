@@ -1,10 +1,13 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
+import Link from "next/link";
 import { Award, Briefcase, Hash, X } from "lucide-react";
 import { usePlatform } from "@/context/PlatformContext";
 import { cn } from "@/lib/format";
 import { Avatar } from "@/components/ui/Avatar";
+
+const FIRST_POST_NUDGE_PREFIX = "wiredin_first_post_project_nudge_";
 
 const QUICK_TAGS = [
   "Framsteg",
@@ -43,6 +46,54 @@ export function PostComposer({
   const [msLabel, setMsLabel] = useState("");
   const [msValue, setMsValue] = useState("");
   const [msDelta, setMsDelta] = useState("");
+  const [engaged, setEngaged] = useState(autoFocus);
+  const [nudgeDismissed, setNudgeDismissed] = useState(true);
+
+  useEffect(() => {
+    if (!currentUser) {
+      setNudgeDismissed(true);
+      return;
+    }
+    try {
+      const dismissed = window.localStorage.getItem(
+        `${FIRST_POST_NUDGE_PREFIX}${currentUser.id}`
+      );
+      setNudgeDismissed(Boolean(dismissed));
+    } catch {
+      setNudgeDismissed(false);
+    }
+  }, [currentUser]);
+
+  const userHasProject = Boolean(
+    currentUser &&
+      state.projects.some((p) =>
+        p.founderIds.some((f) => f.userId === currentUser.id)
+      )
+  );
+  const userHasPosted = Boolean(
+    currentUser && state.posts.some((p) => p.authorId === currentUser.id)
+  );
+  const showFirstPostProjectNudge = Boolean(
+    currentUser &&
+      !userHasProject &&
+      !userHasPosted &&
+      !nudgeDismissed &&
+      (engaged || content.length > 0 || autoFocus)
+  );
+
+  const dismissNudge = () => {
+    setNudgeDismissed(true);
+    if (currentUser) {
+      try {
+        window.localStorage.setItem(
+          `${FIRST_POST_NUDGE_PREFIX}${currentUser.id}`,
+          "1"
+        );
+      } catch {
+        // Ignore storage errors
+      }
+    }
+  };
 
   const maxChars = 500;
   const remaining = maxChars - content.length;
@@ -127,13 +178,44 @@ export function PostComposer({
       <div className="min-w-0 flex-1 space-y-2.5">
         <textarea
           value={content}
-          onChange={(e) => setContent(e.target.value)}
+          onFocus={() => setEngaged(true)}
+          onChange={(e) => {
+            setEngaged(true);
+            setContent(e.target.value);
+          }}
           autoFocus={autoFocus}
           maxLength={maxChars + 40}
           rows={compact ? 4 : 3}
           placeholder="Vad bygger du idag? Dela ett resultat, en idé eller en fråga..."
           className="w-full resize-none bg-transparent text-[15px] leading-relaxed text-white placeholder:text-zinc-500 focus:outline-none"
         />
+
+        {showFirstPostProjectNudge && (
+          <div className="flex items-start justify-between gap-3 border-l-2 border-emerald-500/80 pl-3 py-1 text-xs leading-relaxed">
+            <div className="space-y-1 text-zinc-300">
+              <p>
+                Ska du visa upp din egen verksamhet eller ditt projekt? Skapa en
+                projektprofil först så kan du koppla inlägget dit — har du inget
+                eget projekt kan du bara posta som vanligt.
+              </p>
+              <Link
+                href="/projekt/ny"
+                onClick={() => onSuccess?.()}
+                className="inline-flex items-center font-semibold text-white hover:underline"
+              >
+                Skapa projektprofil →
+              </Link>
+            </div>
+            <button
+              type="button"
+              onClick={dismissNudge}
+              aria-label="Stäng påminnelse"
+              className="shrink-0 rounded-full p-0.5 text-zinc-500 transition hover:text-white cursor-pointer"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        )}
 
         {selectedTags.length > 0 && (
           <div className="flex flex-wrap gap-1.5">

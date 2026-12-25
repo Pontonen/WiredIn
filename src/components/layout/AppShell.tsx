@@ -20,6 +20,7 @@ import { AuthComingSoonModal } from "@/components/modals/AuthComingSoonModal";
 import { CommandPalette } from "@/components/modals/CommandPalette";
 import { ComposerModal } from "@/components/modals/ComposerModal";
 import { NewsModal } from "@/components/modals/NewsModal";
+import { ProjectPromptModal } from "@/components/modals/ProjectPromptModal";
 import { BrandLogo } from "./BrandLogo";
 import { LeftSidebar } from "./LeftSidebar";
 import { RightSidebar } from "./RightSidebar";
@@ -189,6 +190,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <CommandPalette />
       <NewsModal />
       <AuthComingSoonModal />
+      <ProjectPromptModal />
       <Toast />
       <ThemeLab />
     </div>
