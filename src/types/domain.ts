@@ -104,6 +104,7 @@ export interface Project {
   followedByIds: string[];
   upvoteBaseCount: number;
   upvotedByIds: string[];
+  createdBy?: string;
   createdAt: string;
 }
 

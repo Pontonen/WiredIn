@@ -19,14 +19,14 @@ export function ProjectBanner({
     return (
       <div
         className={cn(
-          "relative overflow-hidden bg-[#0A0A0C] border-b border-[#1F1F24]",
+          "relative z-0 w-full overflow-hidden bg-[#0A0A0C] border-b border-[#1F1F24]",
           className
         )}
       >
         <img
           src={bannerUrl}
           alt=""
-          className="h-full w-full object-cover opacity-85"
+          className="h-full w-full object-cover"
         />
       </div>
     );
@@ -35,16 +35,16 @@ export function ProjectBanner({
   return (
     <div
       className={cn(
-        "relative overflow-hidden bg-[#070709] border-b border-[#1F1F24]",
+        "relative z-0 w-full overflow-hidden bg-[#0A0A0C] border-b border-[#1F1F24]",
         className
       )}
     >
       {preset === "grid" && (
         <div
-          className="absolute inset-0 opacity-45"
+          className="absolute inset-0 opacity-70"
           style={{
             backgroundImage:
-              "linear-gradient(to right, #1f1f24 1px, transparent 1px), linear-gradient(to bottom, #1f1f24 1px, transparent 1px)",
+              "linear-gradient(to right, var(--tl-border, #1f1f24) 1px, transparent 1px), linear-gradient(to bottom, var(--tl-border, #1f1f24) 1px, transparent 1px)",
             backgroundSize: "28px 28px",
           }}
         />
@@ -52,63 +52,54 @@ export function ProjectBanner({
 
       {preset === "diagonal" && (
         <div
-          className="absolute inset-0 opacity-50"
+          className="absolute inset-0 opacity-70"
           style={{
             backgroundImage:
-              "repeating-linear-gradient(-45deg, #1b1b20 0px, #1b1b20 1px, transparent 1px, transparent 18px)",
+              "repeating-linear-gradient(-45deg, var(--tl-border, #1f1f24) 0px, var(--tl-border, #1f1f24) 1px, transparent 1px, transparent 18px)",
           }}
         />
       )}
 
       {preset === "radial" && (
         <div
-          className="absolute inset-0"
+          className="absolute inset-0 opacity-70"
           style={{
             backgroundImage:
-              "radial-gradient(circle at 75% 30%, rgba(255,255,255,0.12) 0%, rgba(255,255,255,0.03) 34%, transparent 65%), radial-gradient(circle at 20% 80%, rgba(255,255,255,0.06) 0%, transparent 45%)",
+              "radial-gradient(circle at 75% 30%, var(--tl-accent-light, rgba(255,255,255,0.14)) 0%, transparent 55%), radial-gradient(circle at 20% 80%, var(--tl-border-strong, rgba(255,255,255,0.08)) 0%, transparent 45%)",
           }}
         />
       )}
 
       {preset === "horizon" && (
         <div
-          className="absolute inset-0"
+          className="absolute inset-0 opacity-65"
           style={{
             backgroundImage:
-              "linear-gradient(180deg, rgba(255,255,255,0.08) 0%, rgba(255,255,255,0.02) 48%, #050507 100%)",
+              "linear-gradient(180deg, var(--tl-accent-light, rgba(255,255,255,0.1)) 0%, transparent 65%)",
           }}
         />
       )}
 
       {preset === "signal" && (
         <svg
-          className="absolute inset-0 h-full w-full opacity-40"
+          className="absolute inset-0 h-full w-full opacity-55"
           viewBox="0 0 600 180"
           preserveAspectRatio="none"
         >
           <path
             d="M0 140 L110 115 L195 125 L290 78 L390 92 L495 36 L600 18"
             fill="none"
-            stroke="rgba(255,255,255,0.35)"
-            strokeWidth="1.5"
+            stroke="var(--tl-accent-deep, rgba(255,255,255,0.35))"
+            strokeWidth="2"
           />
           <path
             d="M0 160 L140 145 L250 132 L360 110 L470 72 L600 54"
             fill="none"
-            stroke="rgba(255,255,255,0.14)"
-            strokeWidth="1"
+            stroke="var(--tl-border-strong, rgba(255,255,255,0.16))"
+            strokeWidth="1.25"
           />
         </svg>
       )}
-
-      {/* Subtle vignette */}
-      <div
-        className="pointer-events-none absolute inset-0"
-        style={{
-          background:
-            "radial-gradient(ellipse at center, transparent 40%, rgba(0,0,0,0.75) 100%)",
-        }}
-      />
     </div>
   );
 }
@@ -140,7 +131,7 @@ export function ProjectLogo({
         src={logoUrl}
         alt={name}
         className={cn(
-          "shrink-0 border border-[#2E2E36] bg-black object-cover",
+          "shrink-0 border border-[#1F1F24] bg-[#0A0A0C] object-cover",
           LOGO_SIZES[size],
           className
         )}
@@ -256,7 +247,7 @@ export function ProjectLogo({
   return (
     <div
       className={cn(
-        "inline-flex shrink-0 items-center justify-center border border-[#2E2E36] bg-[#0B0B0E] shadow-none select-none",
+        "avatar-monogram inline-flex shrink-0 items-center justify-center border border-[#1F1F24] bg-[#0A0A0C] shadow-none select-none",
         LOGO_SIZES[size],
         className
       )}

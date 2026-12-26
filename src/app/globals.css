@@ -197,3 +197,7 @@ html[data-theme-lab="active"] .avatar-monogram:not([data-theme-lab-panel]):not([
   color: var(--tl-avatar-fg) !important;
   border-color: transparent !important;
 }
+
+html[data-theme-lab="active"] .ring-black:not([data-theme-lab-panel]):not([data-theme-lab-panel] *) {
+  --tw-ring-color: var(--tl-bg) !important;
+}

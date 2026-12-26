@@ -520,13 +520,13 @@ export function CreateProjectView() {
           <div>
             <ProjectBanner preset={bannerPreset} className="h-20 rounded-xl" />
             <div className="pt-0">
-              <div className="-mt-6 mb-3 pl-3">
+              <div className="relative z-10 -mt-6 mb-3 pl-3">
                 <ProjectLogo
                   name={previewName}
                   glyph="monogram"
                   logoUrl={logoUrl}
                   size="md"
-                  className="ring-4 ring-black"
+                  className="ring-2 ring-black"
                 />
               </div>
               <h3 className="font-display text-xl font-extrabold uppercase text-white">

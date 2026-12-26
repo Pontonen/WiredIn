@@ -197,13 +197,13 @@ export function UserProfileView({ handle }: { handle: string }) {
         <ProjectBanner preset="grid" className="h-32 sm:h-40" />
 
         <div className="px-4 sm:px-6 pb-5">
-          <div className="-mt-10 mb-3 flex items-end justify-between gap-3">
+          <div className="relative z-10 -mt-10 mb-3 flex items-end justify-between gap-3">
             <Avatar
               name={user.name}
               avatarTone={user.avatarTone}
               avatarUrl={user.avatarUrl}
               size="xl"
-              className="ring-4 ring-black"
+              className="ring-2 ring-black"
             />
 
             <div className="flex items-center gap-2 pt-3">

@@ -380,6 +380,7 @@ export async function fetchPlatformData(
       followedByIds: followsByProject.get(p.id) ?? [],
       upvoteBaseCount: 0,
       upvotedByIds: upvotesByProject.get(p.id) ?? [],
+      createdBy: p.created_by || undefined,
       createdAt: p.created_at,
     })
   );
@@ -654,32 +655,50 @@ export async function dbCreateProject(
 export async function dbUpdateProject(
   projectId: string,
   input: {
+    name?: string;
     tagline: string;
     description: string;
     businessModel: string;
     lookingFor: string;
+    category?: ProjectCategory;
     stage: ProjectStage;
+    city?: string;
+    teamSize?: string;
     website?: string;
     revenueLabel: string;
     revenueDelta?: string;
     monthlyRevenueSek: number | null;
+    bannerPreset?: BannerPreset;
+    bannerUrl?: string | null;
+    logoUrl?: string | null;
+    metrics?: ProjectMetric[];
   }
 ): Promise<DbResult> {
   const supabase = createSupabaseBrowserClient();
   if (!supabase) return {};
+  const payload: Record<string, unknown> = {
+    tagline: input.tagline.trim(),
+    description: input.description.trim(),
+    business_model: input.businessModel.trim(),
+    looking_for: input.lookingFor.trim(),
+    stage: input.stage,
+    website: input.website?.trim() || null,
+    revenue_label: input.revenueLabel.trim() || "Pre-revenue",
+    revenue_delta: input.revenueDelta?.trim() || null,
+    monthly_revenue_sek: input.monthlyRevenueSek,
+  };
+  if (input.name?.trim()) payload.name = input.name.trim();
+  if (input.category) payload.category = input.category;
+  if (input.city?.trim()) payload.city = input.city.trim();
+  if (input.teamSize?.trim()) payload.team_size = input.teamSize.trim();
+  if (input.bannerPreset) payload.banner_preset = input.bannerPreset;
+  if (input.bannerUrl !== undefined) payload.banner_url = input.bannerUrl || null;
+  if (input.logoUrl !== undefined) payload.logo_url = input.logoUrl || null;
+  if (input.metrics) payload.metrics = input.metrics;
+
   const { error } = await supabase
     .from("projects")
-    .update({
-      tagline: input.tagline.trim(),
-      description: input.description.trim(),
-      business_model: input.businessModel.trim(),
-      looking_for: input.lookingFor.trim(),
-      stage: input.stage,
-      website: input.website?.trim() || null,
-      revenue_label: input.revenueLabel.trim() || "Pre-revenue",
-      revenue_delta: input.revenueDelta?.trim() || null,
-      monthly_revenue_sek: input.monthlyRevenueSek,
-    })
+    .update(payload)
     .eq("id", projectId);
   return error ? { error: error.message } : {};
 }

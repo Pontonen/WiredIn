@@ -78,15 +78,22 @@ export interface CreateProjectInput {
 }
 
 export interface UpdateProjectInput {
+  name?: string;
   tagline: string;
   description: string;
   businessModel: string;
   lookingFor: string;
+  category?: ProjectCategory;
   stage: ProjectStage;
+  city?: string;
+  teamSize?: string;
   website?: string;
   revenueLabel: string;
   revenueDelta?: string;
   monthlyRevenueSek: number | null;
+  bannerPreset?: BannerPreset;
+  bannerUrl?: string | null;
+  logoUrl?: string | null;
 }
 
 export interface UpdateUserInput {
@@ -696,6 +703,7 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
         followedByIds: [user.id],
         upvoteBaseCount: 0,
         upvotedByIds: [user.id],
+        createdBy: user.id,
         createdAt: nowIso,
       };
 
@@ -755,32 +763,93 @@ export function PlatformProvider({ children }: { children: React.ReactNode }) {
       const user = requireAuth("redigera projekt");
       if (!user) return;
 
+      const existing = state.projects.find((p) => p.id === projectId);
+      const nextName = input.name?.trim() || existing?.name || "";
+      const nextCategory = input.category ?? existing?.category ?? "Övrigt";
+      const nextCity = input.city?.trim() || existing?.city || "Stockholm";
+      const nextTeamSize =
+        input.teamSize?.trim() || existing?.teamSize || "1 grundare";
+      const nextRevenueLabel =
+        input.revenueLabel.trim() || existing?.revenueLabel || "Pre-revenue";
+      const nextRevenueDelta = input.revenueDelta?.trim() || undefined;
+      const nextBannerPreset =
+        input.bannerPreset ?? existing?.bannerPreset ?? "grid";
+      const nextBannerUrl =
+        input.bannerUrl !== undefined
+          ? input.bannerUrl || undefined
+          : existing?.bannerUrl;
+      const nextLogoUrl =
+        input.logoUrl !== undefined
+          ? input.logoUrl || undefined
+          : existing?.logoUrl;
+
+      const nextMetrics = existing
+        ? existing.metrics.map((m) => {
+            if (m.label === "Intäkt / Status") {
+              return {
+                ...m,
+                value: nextRevenueLabel,
+                delta: nextRevenueDelta,
+              };
+            }
+            if (m.label === "Fas") {
+              return { ...m, value: input.stage, sublabel: nextCategory };
+            }
+            if (m.label === "Stad") {
+              return { ...m, value: nextCity };
+            }
+            if (m.label === "Startat") {
+              return { ...m, sublabel: `Team: ${nextTeamSize}` };
+            }
+            return m;
+          })
+        : undefined;
+
       setState((prev) => ({
         ...prev,
         projects: prev.projects.map((p) =>
           p.id === projectId
             ? {
                 ...p,
+                name: nextName || p.name,
                 tagline: input.tagline.trim(),
                 description: input.description.trim(),
                 businessModel: input.businessModel.trim(),
                 lookingFor: input.lookingFor.trim(),
+                category: nextCategory,
                 stage: input.stage,
+                city: nextCity,
+                teamSize: nextTeamSize,
                 website: input.website?.trim() || undefined,
-                revenueLabel: input.revenueLabel.trim() || p.revenueLabel,
-                revenueDelta: input.revenueDelta?.trim() || undefined,
+                revenueLabel: nextRevenueLabel,
+                revenueDelta: nextRevenueDelta,
                 monthlyRevenueSek: input.monthlyRevenueSek,
+                bannerPreset: nextBannerPreset,
+                bannerUrl: nextBannerUrl,
+                logoUrl: nextLogoUrl,
+                metrics: nextMetrics ?? p.metrics,
               }
             : p
         ),
       }));
       showToast("Projektprofil uppdaterad");
 
-      void dbUpdateProject(projectId, input).then((res) =>
-        handleDbError(res.error)
-      );
+      void dbUpdateProject(projectId, {
+        ...input,
+        name: nextName,
+        category: nextCategory,
+        city: nextCity,
+        teamSize: nextTeamSize,
+        revenueLabel: nextRevenueLabel,
+        bannerPreset: nextBannerPreset,
+        bannerUrl:
+          input.bannerUrl !== undefined ? input.bannerUrl : existing?.bannerUrl ?? null,
+        logoUrl:
+          input.logoUrl !== undefined ? input.logoUrl : existing?.logoUrl ?? null,
+        metrics: nextMetrics,
+      }).then((res) => handleDbError(res.error));
     },
-    [requireAuth, showToast, handleDbError]
+    [requireAuth, state.projects, showToast, handleDbError]
   );
 
   const toggleFollowProject = useCallback(

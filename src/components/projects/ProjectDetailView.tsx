@@ -7,6 +7,7 @@ import {
   ArrowUp,
   Award,
   Calendar,
+  Camera,
   ExternalLink,
   Heart,
   MapPin,
@@ -16,6 +17,7 @@ import {
   Share2,
   Trash2,
   TrendingUp,
+  Upload,
   Users,
 } from "lucide-react";
 import { usePlatform } from "@/context/PlatformContext";
@@ -24,7 +26,13 @@ import {
   formatCompactCount,
   formatRelativeTime,
 } from "@/lib/format";
-import type { Milestone, ProjectStage } from "@/types/domain";
+import { uploadMediaFile } from "@/lib/supabase/media";
+import type {
+  BannerPreset,
+  Milestone,
+  ProjectCategory,
+  ProjectStage,
+} from "@/types/domain";
 import { Avatar } from "@/components/ui/Avatar";
 import {
   MetricDelta,
@@ -46,6 +54,24 @@ const STAGES: ProjectStage[] = [
   "Lanserad",
   "Skalar",
   "Lönsam",
+];
+
+const CATEGORIES: ProjectCategory[] = [
+  "E-com & Dropshipping",
+  "Appar",
+  "AI",
+  "SaaS",
+  "Fintech",
+  "Media & Content",
+  "Övrigt",
+];
+
+const BANNER_PRESETS: { id: BannerPreset; label: string }[] = [
+  { id: "diagonal", label: "Diagonal" },
+  { id: "grid", label: "Grid" },
+  { id: "signal", label: "Signal" },
+  { id: "radial", label: "Radial" },
+  { id: "horizon", label: "Horizon" },
 ];
 
 function MilestoneIcon({ kind }: { kind: Milestone["kind"] }) {
@@ -96,14 +122,26 @@ export function ProjectDetailView({ slug }: { slug: string }) {
 
   // Edit Project Modal
   const [editOpen, setEditOpen] = useState(false);
+  const [editName, setEditName] = useState("");
   const [editTagline, setEditTagline] = useState("");
   const [editDescription, setEditDescription] = useState("");
   const [editBusinessModel, setEditBusinessModel] = useState("");
   const [editLookingFor, setEditLookingFor] = useState("");
+  const [editCategory, setEditCategory] =
+    useState<ProjectCategory>("E-com & Dropshipping");
   const [editStage, setEditStage] = useState<ProjectStage>("Bygger");
+  const [editCity, setEditCity] = useState("");
+  const [editTeamSize, setEditTeamSize] = useState("");
   const [editWebsite, setEditWebsite] = useState("");
+  const [editMonthlyRevenueRaw, setEditMonthlyRevenueRaw] = useState("");
   const [editRevenueLabel, setEditRevenueLabel] = useState("");
   const [editRevenueDelta, setEditRevenueDelta] = useState("");
+  const [editBannerPreset, setEditBannerPreset] =
+    useState<BannerPreset>("grid");
+  const [editBannerUrl, setEditBannerUrl] = useState<string | null>(null);
+  const [editLogoUrl, setEditLogoUrl] = useState<string | null>(null);
+  const [uploadingBanner, setUploadingBanner] = useState(false);
+  const [uploadingLogo, setUploadingLogo] = useState(false);
 
   const projectPosts = useMemo(() => {
     if (!project) return [];
@@ -163,7 +201,9 @@ export function ProjectDetailView({ slug }: { slug: string }) {
   }
 
   const isFounder = Boolean(
-    currentUser && project.founderIds.some((f) => f.userId === currentUser.id)
+    currentUser &&
+      (project.createdBy === currentUser.id ||
+        project.founderIds.some((f) => f.userId === currentUser.id))
   );
   const isFollowing = Boolean(
     currentUser && project.followedByIds.includes(currentUser.id)
@@ -176,29 +216,94 @@ export function ProjectDetailView({ slug }: { slug: string }) {
   const upvoteCount = project.upvoteBaseCount + project.upvotedByIds.length;
 
   const openEditModal = () => {
+    setEditName(project.name);
     setEditTagline(project.tagline);
     setEditDescription(project.description);
     setEditBusinessModel(project.businessModel);
     setEditLookingFor(project.lookingFor);
+    setEditCategory(project.category);
     setEditStage(project.stage);
+    setEditCity(project.city);
+    setEditTeamSize(project.teamSize);
     setEditWebsite(project.website ?? "");
+    setEditMonthlyRevenueRaw(
+      project.monthlyRevenueSek !== null
+        ? String(project.monthlyRevenueSek)
+        : ""
+    );
     setEditRevenueLabel(project.revenueLabel);
     setEditRevenueDelta(project.revenueDelta ?? "");
+    setEditBannerPreset(project.bannerPreset);
+    setEditBannerUrl(project.bannerUrl ?? null);
+    setEditLogoUrl(project.logoUrl ?? null);
     setEditOpen(true);
+  };
+
+  const handleBannerUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file || !currentUser) return;
+    setUploadingBanner(true);
+    try {
+      const url = await uploadMediaFile("project-media", file, currentUser.id);
+      setEditBannerUrl(url);
+      showToast("Banner uppladdad — klicka Spara ändringar");
+    } catch (err) {
+      showToast(
+        err instanceof Error ? err.message : "Kunde inte ladda upp banner."
+      );
+    } finally {
+      setUploadingBanner(false);
+    }
+  };
+
+  const handleLogoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file || !currentUser) return;
+    setUploadingLogo(true);
+    try {
+      const url = await uploadMediaFile("project-media", file, currentUser.id);
+      setEditLogoUrl(url);
+      showToast("Logga uppladdad — klicka Spara ändringar");
+    } catch (err) {
+      showToast(
+        err instanceof Error ? err.message : "Kunde inte ladda upp logga."
+      );
+    } finally {
+      setUploadingLogo(false);
+    }
   };
 
   const handleSaveEdit = (e: React.FormEvent) => {
     e.preventDefault();
+    const parsedMonthly = editMonthlyRevenueRaw.trim()
+      ? Number(editMonthlyRevenueRaw.replace(/\s+/g, ""))
+      : null;
+    const validMonthly =
+      parsedMonthly !== null && !Number.isNaN(parsedMonthly)
+        ? parsedMonthly
+        : null;
+
     updateProject(project.id, {
+      name: editName,
       tagline: editTagline,
       description: editDescription,
       businessModel: editBusinessModel,
       lookingFor: editLookingFor,
+      category: editCategory,
       stage: editStage,
+      city: editCity,
+      teamSize: editTeamSize,
       website: editWebsite,
-      revenueLabel: editRevenueLabel,
+      revenueLabel:
+        editRevenueLabel.trim() ||
+        (validMonthly !== null
+          ? `${validMonthly.toLocaleString("sv-SE")} kr/mån`
+          : "Pre-revenue"),
       revenueDelta: editRevenueDelta,
-      monthlyRevenueSek: project.monthlyRevenueSek,
+      monthlyRevenueSek: validMonthly,
+      bannerPreset: editBannerPreset,
+      bannerUrl: editBannerUrl,
+      logoUrl: editLogoUrl,
     });
     setEditOpen(false);
   };
@@ -404,7 +509,7 @@ export function ProjectDetailView({ slug }: { slug: string }) {
   return (
     <div>
       {/* Sticky Top Header */}
-      <div className="sticky top-12 md:top-0 z-20 flex items-center justify-between border-b border-[#1F1F24] bg-black/85 px-4 py-3 backdrop-blur-md">
+      <div className="sticky top-12 md:top-0 z-20 flex items-center justify-between gap-3 border-b border-[#1F1F24] bg-black/85 px-4 py-3 backdrop-blur-md">
         <div className="flex items-center gap-3 min-w-0">
           <Link
             href="/projekt"
@@ -428,62 +533,59 @@ export function ProjectDetailView({ slug }: { slug: string }) {
             </p>
           </div>
         </div>
+
+        {isFounder && (
+          <button
+            type="button"
+            onClick={openEditModal}
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-[#2E2E36] px-3.5 py-1.5 text-xs font-medium text-zinc-200 transition hover:bg-white/[0.06] hover:text-white cursor-pointer"
+          >
+            <Pencil className="h-3.5 w-3.5" />
+            <span>Redigera</span>
+          </button>
+        )}
       </div>
 
       {/* LinkedIn-style Hero */}
       <div className="border-b border-[#1F1F24]">
-        <ProjectBanner
-          preset={project.bannerPreset}
-          bannerUrl={project.bannerUrl}
-          className="h-36 sm:h-44"
-        />
+        <div className="relative">
+          <ProjectBanner
+            preset={project.bannerPreset}
+            bannerUrl={project.bannerUrl}
+            className="h-32 sm:h-40"
+          />
+          {isFounder && (
+            <button
+              type="button"
+              onClick={openEditModal}
+              className="absolute bottom-3 right-3 z-10 inline-flex items-center gap-1.5 rounded-full border border-[#2E2E36] bg-black/85 px-3 py-1.5 text-[11px] font-medium text-white backdrop-blur-sm transition hover:bg-black cursor-pointer"
+            >
+              <Camera className="h-3 w-3" />
+              <span>Ändra banner</span>
+            </button>
+          )}
+        </div>
 
         <div className="px-4 sm:px-6 pb-5">
-          <div className="-mt-9 mb-4 flex flex-wrap items-end justify-between gap-3">
+          <div className="relative z-10 -mt-8 mb-3 flex items-end justify-between gap-3">
             <ProjectLogo
               name={project.name}
               glyph={project.logoGlyph}
               logoUrl={project.logoUrl}
               size="lg"
-              className="ring-4 ring-black"
+              className="ring-2 ring-black"
             />
 
-            <div className="flex flex-wrap items-center gap-2 pt-3">
-              {isFounder && (
-                <button
-                  type="button"
-                  onClick={openEditModal}
-                  className="inline-flex items-center gap-1.5 rounded-full border border-[#2A2A32] px-3.5 py-2 text-xs font-medium text-zinc-200 hover:bg-white/[0.06] cursor-pointer"
-                >
-                  <Pencil className="h-3.5 w-3.5" />
-                  <span>Redigera</span>
-                </button>
-              )}
-
+            <div className="flex items-center gap-2 pt-2">
               <button
                 type="button"
                 onClick={handleShare}
-                className="inline-flex items-center gap-1.5 rounded-full border border-[#2A2A32] px-3.5 py-2 text-xs font-medium text-zinc-200 hover:bg-white/[0.06] cursor-pointer"
+                title="Dela projekt"
+                aria-label="Dela projekt"
+                className="inline-flex h-9 w-9 items-center justify-center rounded-full text-zinc-500 transition hover:bg-white/[0.06] hover:text-white cursor-pointer"
               >
-                <Share2 className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">Dela</span>
+                <Share2 className="h-4 w-4" />
               </button>
-
-              {project.website && (
-                <a
-                  href={
-                    project.website.startsWith("http")
-                      ? project.website
-                      : `https://${project.website}`
-                  }
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-1.5 rounded-full border border-[#2A2A32] px-3.5 py-2 text-xs font-medium text-zinc-200 hover:bg-white/[0.06]"
-                >
-                  <span>Sajt</span>
-                  <ExternalLink className="h-3.5 w-3.5" />
-                </a>
-              )}
 
               <button
                 type="button"
@@ -491,8 +593,8 @@ export function ProjectDetailView({ slug }: { slug: string }) {
                 className={cn(
                   "inline-flex items-center gap-1.5 rounded-full border px-3.5 py-2 text-xs font-semibold transition cursor-pointer",
                   isUpvoted
-                    ? "border-white bg-white text-black"
-                    : "border-[#2A2A32] bg-[#0A0A0C] text-zinc-200 hover:border-zinc-500"
+                    ? "border-[#2E2E36] bg-white/[0.08] text-white"
+                    : "border-[#2E2E36] bg-transparent text-zinc-200 hover:bg-white/[0.05]"
                 )}
               >
                 <ArrowUp className="h-3.5 w-3.5" />
@@ -548,6 +650,25 @@ export function ProjectDetailView({ slug }: { slug: string }) {
                 Grundat {project.founded}
               </span>
               <span>{project.teamSize}</span>
+              {project.website && (
+                <a
+                  href={
+                    project.website.startsWith("http")
+                      ? project.website
+                      : `https://${project.website}`
+                  }
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 font-medium text-white hover:underline"
+                >
+                  <span>
+                    {project.website
+                      .replace(/^https?:\/\//, "")
+                      .replace(/\/$/, "")}
+                  </span>
+                  <ExternalLink className="h-3 w-3" />
+                </a>
+              )}
             </div>
           </div>
         </div>
@@ -917,8 +1038,130 @@ export function ProjectDetailView({ slug }: { slug: string }) {
         open={editOpen}
         onClose={() => setEditOpen(false)}
         title="Redigera projektprofil"
+        maxWidthClass="max-w-xl"
       >
-        <form onSubmit={handleSaveEdit} className="space-y-3.5">
+        <form onSubmit={handleSaveEdit} className="space-y-4">
+          {/* Banner & Logo Visuals */}
+          <div className="space-y-3 border-b border-[#1F1F24] pb-4">
+            <p className="text-xs font-medium text-zinc-300">Banner & logga</p>
+            <div className="relative overflow-hidden rounded-xl border border-[#1F1F24]">
+              <ProjectBanner
+                preset={editBannerPreset}
+                bannerUrl={editBannerUrl ?? undefined}
+                className="h-24"
+              />
+              <div className="absolute bottom-2 right-2 flex items-center gap-1.5">
+                {editBannerUrl && (
+                  <button
+                    type="button"
+                    onClick={() => setEditBannerUrl(null)}
+                    className="rounded-full border border-[#2E2E36] bg-black/85 px-2.5 py-1 text-[11px] text-zinc-300 backdrop-blur-sm hover:text-white cursor-pointer"
+                  >
+                    Ta bort bild
+                  </button>
+                )}
+                <label className="inline-flex items-center gap-1 rounded-full border border-[#2E2E36] bg-black/85 px-2.5 py-1 text-[11px] font-medium text-white backdrop-blur-sm hover:bg-black cursor-pointer">
+                  <Upload className="h-3 w-3" />
+                  <span>
+                    {uploadingBanner ? "Laddar..." : "Ladda upp banner"}
+                  </span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={handleBannerUpload}
+                    disabled={uploadingBanner}
+                    className="sr-only"
+                  />
+                </label>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap gap-1.5">
+              {BANNER_PRESETS.map((b) => (
+                <button
+                  key={b.id}
+                  type="button"
+                  onClick={() => {
+                    setEditBannerPreset(b.id);
+                    setEditBannerUrl(null);
+                  }}
+                  className={cn(
+                    "rounded-full border px-2.5 py-1 text-[11px] transition cursor-pointer",
+                    editBannerPreset === b.id && !editBannerUrl
+                      ? "border-white bg-white text-black font-semibold"
+                      : "border-[#24242B] text-zinc-400 hover:text-white"
+                  )}
+                >
+                  {b.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="flex items-center gap-3 pt-1">
+              <ProjectLogo
+                name={editName || project.name}
+                glyph={project.logoGlyph}
+                logoUrl={editLogoUrl ?? undefined}
+                size="md"
+              />
+              <div className="flex items-center gap-2">
+                <label className="inline-flex items-center gap-1.5 rounded-full border border-[#2E2E36] px-3 py-1.5 text-xs font-medium text-white transition hover:bg-white/[0.06] cursor-pointer">
+                  <Upload className="h-3.5 w-3.5" />
+                  <span>{uploadingLogo ? "Laddar..." : "Byt logga"}</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={handleLogoUpload}
+                    disabled={uploadingLogo}
+                    className="sr-only"
+                  />
+                </label>
+                {editLogoUrl && (
+                  <button
+                    type="button"
+                    onClick={() => setEditLogoUrl(null)}
+                    className="text-xs text-zinc-500 hover:text-white cursor-pointer"
+                  >
+                    Ta bort
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="mb-1 block text-xs font-medium text-zinc-300">
+                Projektnamn
+              </label>
+              <input
+                type="text"
+                required
+                value={editName}
+                onChange={(e) => setEditName(e.target.value)}
+                className="w-full rounded-xl border border-[#24242B] bg-black px-3 py-2 text-sm text-white focus:outline-none"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-zinc-300">
+                Kategori
+              </label>
+              <select
+                value={editCategory}
+                onChange={(e) =>
+                  setEditCategory(e.target.value as ProjectCategory)
+                }
+                className="w-full rounded-xl border border-[#24242B] bg-black px-3 py-2 text-sm text-white focus:outline-none"
+              >
+                {CATEGORIES.map((c) => (
+                  <option key={c} value={c} className="bg-zinc-950">
+                    {c}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
           <div>
             <label className="mb-1 block text-xs font-medium text-zinc-300">
               Tagline
@@ -932,7 +1175,7 @@ export function ProjectDetailView({ slug }: { slug: string }) {
             />
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
             <div>
               <label className="mb-1 block text-xs font-medium text-zinc-300">
                 Fas
@@ -951,21 +1194,59 @@ export function ProjectDetailView({ slug }: { slug: string }) {
             </div>
             <div>
               <label className="mb-1 block text-xs font-medium text-zinc-300">
-                Webbplats
+                Stad
               </label>
               <input
                 type="text"
-                value={editWebsite}
-                onChange={(e) => setEditWebsite(e.target.value)}
+                value={editCity}
+                onChange={(e) => setEditCity(e.target.value)}
+                className="w-full rounded-xl border border-[#24242B] bg-black px-3 py-2 text-sm text-white focus:outline-none"
+              />
+            </div>
+            <div className="col-span-2 sm:col-span-1">
+              <label className="mb-1 block text-xs font-medium text-zinc-300">
+                Teamstorlek
+              </label>
+              <input
+                type="text"
+                value={editTeamSize}
+                onChange={(e) => setEditTeamSize(e.target.value)}
+                placeholder="t.ex. 2 grundare"
                 className="w-full rounded-xl border border-[#24242B] bg-black px-3 py-2 text-sm text-white focus:outline-none"
               />
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div>
+            <label className="mb-1 block text-xs font-medium text-zinc-300">
+              Webbplats
+            </label>
+            <input
+              type="text"
+              value={editWebsite}
+              onChange={(e) => setEditWebsite(e.target.value)}
+              placeholder="https://dittbolag.se"
+              className="w-full rounded-xl border border-[#24242B] bg-black px-3 py-2 text-sm text-white focus:outline-none"
+            />
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
               <label className="mb-1 block text-xs font-medium text-zinc-300">
-                Intäkt / Status
+                Månadsintäkt (kr)
+              </label>
+              <input
+                type="number"
+                min={0}
+                value={editMonthlyRevenueRaw}
+                onChange={(e) => setEditMonthlyRevenueRaw(e.target.value)}
+                placeholder="Valfritt"
+                className="w-full rounded-xl border border-[#24242B] bg-black px-3 py-2 text-sm font-mono-tabular text-white focus:outline-none"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-zinc-300">
+                Visningstext
               </label>
               <input
                 type="text"
@@ -982,6 +1263,7 @@ export function ProjectDetailView({ slug }: { slug: string }) {
                 type="text"
                 value={editRevenueDelta}
                 onChange={(e) => setEditRevenueDelta(e.target.value)}
+                placeholder="t.ex. +32%"
                 className="w-full rounded-xl border border-[#24242B] bg-black px-3 py-2 text-sm text-white focus:outline-none"
               />
             </div>
@@ -1000,28 +1282,29 @@ export function ProjectDetailView({ slug }: { slug: string }) {
             />
           </div>
 
-          <div>
-            <label className="mb-1 block text-xs font-medium text-zinc-300">
-              Affärsmodell
-            </label>
-            <input
-              type="text"
-              value={editBusinessModel}
-              onChange={(e) => setEditBusinessModel(e.target.value)}
-              className="w-full rounded-xl border border-[#24242B] bg-black px-3 py-2 text-sm text-white focus:outline-none"
-            />
-          </div>
-
-          <div>
-            <label className="mb-1 block text-xs font-medium text-zinc-300">
-              Vad vi söker
-            </label>
-            <input
-              type="text"
-              value={editLookingFor}
-              onChange={(e) => setEditLookingFor(e.target.value)}
-              className="w-full rounded-xl border border-[#24242B] bg-black px-3 py-2 text-sm text-white focus:outline-none"
-            />
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="mb-1 block text-xs font-medium text-zinc-300">
+                Affärsmodell
+              </label>
+              <input
+                type="text"
+                value={editBusinessModel}
+                onChange={(e) => setEditBusinessModel(e.target.value)}
+                className="w-full rounded-xl border border-[#24242B] bg-black px-3 py-2 text-sm text-white focus:outline-none"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-zinc-300">
+                Vad vi söker
+              </label>
+              <input
+                type="text"
+                value={editLookingFor}
+                onChange={(e) => setEditLookingFor(e.target.value)}
+                className="w-full rounded-xl border border-[#24242B] bg-black px-3 py-2 text-sm text-white focus:outline-none"
+              />
+            </div>
           </div>
 
           <div className="flex justify-end gap-2 pt-2">
@@ -1034,7 +1317,8 @@ export function ProjectDetailView({ slug }: { slug: string }) {
             </button>
             <button
               type="submit"
-              className="rounded-full bg-white px-4 py-2 text-xs font-semibold text-black hover:bg-zinc-200 cursor-pointer"
+              disabled={uploadingBanner || uploadingLogo}
+              className="rounded-full bg-white px-5 py-2 text-xs font-semibold text-black hover:bg-zinc-200 cursor-pointer disabled:opacity-50"
             >
               Spara ändringar
             </button>
